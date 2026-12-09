@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Regras de recorrência
+        run: node test/recurrence.mjs
+
+      - name: API, páginas e permissões
+        env:
+          PORT: '4123'
+          DATA_DIR: ./.test-data
+          BASE: http://127.0.0.1:4123
+        run: |
+          set -euo pipefail
+          node server.js > server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4123/healthz >/dev/null; then
+              break
+            fi
+            sleep 0.25
+          done
+
+          node test/smoke.mjs

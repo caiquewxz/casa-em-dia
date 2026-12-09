@@ -1,0 +1,18 @@
+services:
+  casa-em-dia:
+    build: .
+    container_name: casa-em-dia
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      DATA_DIR: "/data"
+      # Ligue para 1 quando o site estiver atrás de HTTPS.
+      COOKIE_SECURE: "${COOKIE_SECURE:-0}"
+    volumes:
+      - casa-em-dia-data:/data
+
+volumes:
+  casa-em-dia-data:

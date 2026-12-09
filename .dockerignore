@@ -1,0 +1,11 @@
+.git
+.github
+data
+.test-data
+.e2e-data
+.smoke-final
+node_modules
+*.log
+.DS_Store
+README.md
+test

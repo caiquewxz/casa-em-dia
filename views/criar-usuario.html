@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Criar usuário — Casa em Dia</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <style nonce="__CSP_NONCE__">
+    :root {
+      --cream: #f6f3ea;
+      --muted: rgba(246, 243, 234, 0.62);
+      --brand: #6fbf9c;
+      --brand-dark: #4a9c7a;
+      --ink: #24221e;
+      --line: #e6e1d6;
+      --surface-2: #fdfcf9;
+      --red-dark: #8f2a20;
+      --red-soft: #fbe6e2;
+      --font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      --display: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    }
+
+    *,
+    *::before,
+    *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 28px 16px;
+      background:
+        radial-gradient(800px 500px at 15% 0%, rgba(63, 125, 102, 0.45), rgba(63, 125, 102, 0) 62%),
+        radial-gradient(700px 520px at 100% 100%, rgba(168, 116, 42, 0.16), rgba(168, 116, 42, 0) 60%),
+        linear-gradient(160deg, #12201a 0%, #1d352b 55%, #244237 100%);
+      color: var(--cream);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      position: relative;
+      width: min(460px, 100%);
+      z-index: 1;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .brand-mark svg { width: 24px; height: 24px; }
+
+    .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+    .brand-text strong { font-family: var(--display); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+    .brand-text small { color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+
+    .card {
+      padding: clamp(26px, 5vw, 36px);
+      border-radius: 22px;
+      background: #fff;
+      color: var(--ink);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.36);
+    }
+
+    .kicker {
+      color: var(--brand-dark);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 7px 0 8px;
+      font-family: var(--display);
+      font-size: clamp(26px, 4.4vw, 32px);
+      font-weight: 500;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+    }
+
+    .subtitle {
+      color: #6f6a60;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .form { display: flex; flex-direction: column; gap: 13px; margin-top: 22px; }
+
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field > span { color: #6f6a60; font-size: 11.5px; font-weight: 700; }
+    .field > span em { font-style: normal; font-weight: 500; color: #948d80; }
+
+    .field input {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-2);
+      color: var(--ink);
+      font: inherit;
+      font-size: 14.5px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .field input::placeholder { color: #a8a196; }
+    .field input:focus {
+      outline: none;
+      border-color: #2f6b57;
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(47, 107, 87, 0.13);
+    }
+
+    .hint { margin: 0; color: #948d80; font-size: 11px; }
+
+    .error {
+      margin: 0;
+      padding: 10px 12px;
+      border: 1px solid rgba(178, 58, 45, 0.2);
+      border-radius: 9px;
+      background: var(--red-soft);
+      color: var(--red-dark);
+      font-size: 13px;
+      font-weight: 550;
+    }
+
+    .error[hidden] { display: none; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      margin-top: 3px;
+      padding: 12px 16px;
+      border: 0;
+      border-radius: 10px;
+      background: #2f6b57;
+      color: #fff;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 650;
+      cursor: pointer;
+      box-shadow: 0 8px 18px rgba(47, 107, 87, 0.24);
+      transition: background-color 0.15s ease, transform 0.06s ease;
+    }
+
+    .btn:hover:not([disabled]) { background: #245344; }
+    .btn:active { transform: translateY(1px); }
+    .btn[disabled] { opacity: 0.6; cursor: progress; }
+
+    .foot {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      color: #948d80;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .success { display: none; text-align: center; }
+    .success.is-visible { display: block; }
+    .is-hidden { display: none !important; }
+    .success-icon {
+      display: grid;
+      place-items: center;
+      width: 54px;
+      height: 54px;
+      margin: 2px auto 14px;
+      border-radius: 50%;
+      background: #e6f0ea;
+      color: #24564a;
+    }
+    .success-icon svg { width: 26px; height: 26px; }
+    .success h2 { margin: 0 0 6px; font-family: var(--display); font-size: 24px; font-weight: 500; }
+    .success p { color: #6f6a60; font-size: 13px; }
+    .success .account {
+      display: inline-block;
+      margin: 12px 0 16px;
+      padding: 7px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface-2);
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 13px;
+      color: #38423b;
+    }
+    .success a {
+      display: inline-block;
+      color: #24564a;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition-duration: 0.001ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.5 10.7 12 3.5l8.5 7.2"/>
+          <path d="M5.6 9.6v10.9h12.8V9.6"/>
+          <path d="M9.8 20.5v-5.6h4.4v5.6"/>
+        </svg>
+      </span>
+      <span class="brand-text"><strong>Casa em Dia</strong><small>cadastro reservado</small></span>
+    </div>
+
+    <div class="card">
+      <div id="form-view">
+        <span class="kicker">Área restrita</span>
+        <h1>Criar usuário comum</h1>
+        <p class="subtitle">A conta verá apenas as tarefas designadas a ela e poderá concluir a própria parte, dentro ou fora do prazo.</p>
+
+        <form class="form" id="form" autocomplete="off">
+          <label class="field">
+            <span>Nome <em>(opcional)</em></span>
+            <input name="name" maxlength="40" placeholder="Ex.: Maria">
+          </label>
+          <label class="field">
+            <span>Usuário</span>
+            <input name="username" maxlength="24" autocapitalize="none" spellcheck="false" required placeholder="ex.: maria">
+          </label>
+          <label class="field">
+            <span>Senha</span>
+            <input type="password" name="password" autocomplete="new-password" required placeholder="mínimo 6 caracteres">
+          </label>
+          <p class="hint">A pessoa entrará no painel de usuário comum, não no painel de administração.</p>
+          <p class="error" id="error" hidden></p>
+          <button class="btn" type="submit" id="submit" disabled>Criar usuário</button>
+        </form>
+
+        <p class="foot">Página restrita. Não compartilhe este endereço e não crie links para ele dentro do site.</p>
+      </div>
+
+      <div class="success" id="success">
+        <div class="success-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 6.8"/></svg>
+        </div>
+        <h2>Usuário criado</h2>
+        <p>A pessoa já pode entrar no painel de usuário comum.</p>
+        <div class="account" id="account"></div>
+        <br>
+        <a href="/admin/">Voltar ao painel</a>
+      </div>
+    </div>
+  </div>
+
+  <script nonce="__CSP_NONCE__">
+    (() => {
+      const form = document.getElementById('form');
+      const errorBox = document.getElementById('error');
+      const submit = document.getElementById('submit');
+      const formView = document.getElementById('form-view');
+      const successView = document.getElementById('success');
+      const account = document.getElementById('account');
+
+      let allowed = false;
+
+      function showError(message) {
+        errorBox.textContent = message;
+        errorBox.hidden = false;
+      }
+
+      async function checkAccess() {
+        try {
+          const response = await fetch('/api/state', {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'casa-em-dia' },
+          });
+
+          if (response.status === 401) {
+            window.location.replace('/');
+            return;
+          }
+
+          if (!response.ok) {
+            throw new Error('Não foi possível verificar o acesso.');
+          }
+
+          const data = await response.json();
+          if (data.me.role !== 'admin') {
+            window.location.replace('/usuario/');
+            return;
+          }
+
+          allowed = true;
+          submit.disabled = false;
+        } catch (error) {
+          showError(error.message || 'Não foi possível verificar o acesso.');
+        }
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        errorBox.hidden = true;
+
+        if (!allowed) {
+          showError('Aguarde a verificação de acesso.');
+          return;
+        }
+
+        const data = new FormData(form);
+        const name = String(data.get('name') || '').trim();
+        const username = String(data.get('username') || '').trim();
+        const password = String(data.get('password') || '');
+
+        if (!username || password.length < 6) {
+          showError('Informe o usuário e uma senha com pelo menos 6 caracteres.');
+          return;
+        }
+
+        submit.disabled = true;
+
+        try {
+          const response = await fetch('/api/contas/usuario', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'casa-em-dia',
+            },
+            body: JSON.stringify({ name, username, password }),
+          });
+
+          let payload = {};
+          try {
+            payload = await response.json();
+          } catch {
+            payload = {};
+          }
+
+          if (!response.ok) {
+            if (response.status === 401) {
+              window.location.replace('/');
+              return;
+            }
+            throw new Error(payload.error || 'Não foi possível criar a conta.');
+          }
+
+          formView.classList.add('is-hidden');
+          successView.classList.add('is-visible');
+          account.textContent = '@' + payload.user.username;
+        } catch (error) {
+          showError(error.message || 'Não foi possível criar a conta.');
+          submit.disabled = false;
+        }
+      });
+
+      checkAccess();
+    })();
+  </script>
+</body>
+</html>

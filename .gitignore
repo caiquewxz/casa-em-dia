@@ -1,0 +1,12 @@
+﻿data/
+.test-data/
+.host-test/
+.e2e-data/
+.smoke-final/
+node_modules/
+.server.pid
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
