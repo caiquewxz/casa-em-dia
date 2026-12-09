@@ -51,9 +51,9 @@ Este projeto precisa de um processo Node e de um disco para o `db.json`. Para ro
 
 #### Alwaysdata Free (recomendado)
 
-Plano gratuito com **100 MB**, Node.js, SSH e disco persistente, sem cartão.
+Plano gratuito com **1 GB de SSD**, Node.js, SSH e disco persistente, sem cartão.
 
-1. Crie a conta em https://www.alwaysdata.com/en/signup/.
+1. Crie a conta em https://www.alwaysdata.com/en/register/?p=2012.
 2. No painel, vá em **Web > Sites > Add a site** e escolha **Node.js**.
 3. No campo de comando, use (trocando `LOGIN` pelo seu login):
 
