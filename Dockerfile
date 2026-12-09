@@ -14,7 +14,8 @@ COPY tools ./tools
 ENV NODE_ENV=production \
     PORT=3000 \
     HOST=0.0.0.0 \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    APP_TZ=America/Sao_Paulo
 
 RUN mkdir -p /data \
   && chown -R node:node /app /data

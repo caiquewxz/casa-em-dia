@@ -1,5 +1,9 @@
 'use strict';
 
+// O fuso da casa é fixo por padrão, independentemente de onde o servidor
+// estiver hospedado (a Alwaysdata, por exemplo, roda em Paris).
+process.env.TZ = process.env.APP_TZ || 'America/Sao_Paulo';
+
 /**
  * Casa em Dia — servidor.
  *

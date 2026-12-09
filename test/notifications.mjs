@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+process.env.TZ = process.env.APP_TZ || 'America/Sao_Paulo';
 import notifications from '../lib/notifications.js';
 
 const {

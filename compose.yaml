@@ -9,6 +9,7 @@ services:
       PORT: "3000"
       HOST: "0.0.0.0"
       DATA_DIR: "/data"
+      APP_TZ: "${APP_TZ:-America/Sao_Paulo}"
       # Ligue para 1 quando o site estiver atrás de HTTPS.
       COOKIE_SECURE: "${COOKIE_SECURE:-0}"
     volumes:

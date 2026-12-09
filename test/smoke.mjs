@@ -1,5 +1,7 @@
 'use strict';
 
+process.env.TZ = process.env.APP_TZ || 'America/Sao_Paulo';
+
 /**
  * Teste de fumaça da API e das páginas.
  *

@@ -70,6 +70,7 @@ Este projeto está publicado em **https://casaemdia.alwaysdata.net** usando o pl
    ```text
    COOKIE_SECURE=1
    DATA_DIR=/home/LOGIN/casa-em-dia/data
+   APP_TZ=America/Sao_Paulo
    ```
 
 5. Conecte por SSH, clone o repositório e instale as dependências:
@@ -130,6 +131,7 @@ Use o `Dockerfile` do repositório e **monte um volume persistente em `/data`**.
 | `HOST` | `0.0.0.0` |
 | `DATA_DIR` | `/data` |
 | `COOKIE_SECURE` | `1` quando o acesso for HTTPS |
+| `APP_TZ` | fuso da casa; padrão `America/Sao_Paulo` |
 | `VAPID_SUBJECT` | opcional; contato VAPID (padrão: URL do repositório) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | opcionais; se omitidas, são geradas em `data/vapid.json` |
 
@@ -251,7 +253,7 @@ Uma tarefa pode ter **vários responsáveis**. Cada um tem seu próprio registro
 
 No formulário da tarefa, marque **“Tarefa fixa”**. Em vez de uma data/hora única, você escolhe:
 
-- **Horário limite de cada dia** (por exemplo, 20:00).
+- **Horário limite de cada dia** (por exemplo, 20:00), no fuso da casa (`APP_TZ`, padrão `America/Sao_Paulo`).
 - **Dias da semana em que ela não acontece** (por exemplo, domingo).
 - **Datas específicas sem a tarefa** (feriado, viagem, um dia fora de casa).
 
@@ -267,6 +269,8 @@ Regras:
 - Uma tarefa fixa também aceita vários responsáveis: cada pessoa tem seu próprio status diário.
 
 As tarefas únicas continuam com data/hora marcada. Nelas, se o prazo passar sem conclusão, o status é **Atrasada**, e uma conclusão posterior fica como **Concluída com atraso**.
+
+O fuso usado pelo servidor é **`America/Sao_Paulo` por padrão**, mesmo que a hospedagem esteja em outro país (a Alwaysdata, por exemplo, fica em Paris). Para outra casa/fuso, defina `APP_TZ` (ex.: `APP_TZ=Europe/Lisbon`).
 
 ### Aba “Não concluídas”
 

@@ -18,6 +18,8 @@ const {
   missedOccurrencesFor,
 } = recurrence;
 
+process.env.TZ = process.env.APP_TZ || 'America/Sao_Paulo';
+
 let passed = 0;
 let failed = 0;
 
