@@ -718,6 +718,11 @@ async function reopenAssignment(trigger) {
 
 async function logout() {
   try {
+    await window.CasaPush?.disable({ silent: true });
+  } catch {
+    /* segue com a saída */
+  }
+  try {
     await api('/api/auth/logout', { method: 'POST', body: {} });
   } catch {
     /* segue com a saída local */

@@ -6,7 +6,7 @@ Painel web para organizar as tarefas da casa: cada tarefa tem um **horário limi
 
 Também dá para criar **tarefas fixas**, que repetem todos os dias no mesmo horário, com dias de exclusão e progresso reiniciado à meia-noite.
 
-Feito em Node.js puro, sem dependências e sem build. Os dados ficam em um único arquivo JSON.
+Feito em Node.js com **web-push**, sem build. Os dados ficam em um único arquivo JSON.
 
 Agora o administrador e o usuário comum têm **painéis separados, em endereços separados**, e os cadastros ficam em **páginas reservadas que não aparecem em lugar nenhum do site**.
 
@@ -22,15 +22,18 @@ Requisito: **Node.js 18 ou superior** (testado no Node 24).
 
 ```bash
 cd casa-em-dia
+npm install
 node server.js
 ```
 
-No Windows também dá para dar dois cliques em `iniciar.cmd`.
+No Windows também dá para dar dois cliques em `iniciar.cmd` (ele instala as dependências na primeira vez).
 
 Depois abra:
 
 - **Neste computador:** http://localhost:3000
 - **Na rede local (celular, tablet, outro PC):** use o endereço `http://SEU-IP:3000` que o servidor mostra no terminal.
+
+> As notificações push exigem **HTTPS** (ou `localhost`). Para usá-las no celular fora do computador, publique o site em HTTPS — a seção de [Hospedagem](#hospedagem) já entrega isso pronto.
 
 Para usar outra porta:
 
@@ -69,11 +72,13 @@ Este projeto está publicado em **https://casaemdia.alwaysdata.net** usando o pl
    DATA_DIR=/home/LOGIN/casa-em-dia/data
    ```
 
-5. Conecte por SSH e clone o repositório:
+5. Conecte por SSH, clone o repositório e instale as dependências:
 
    ```bash
    ssh LOGIN@ssh-LOGIN.alwaysdata.net
    git clone https://github.com/caiquewxz/casa-em-dia.git
+   cd casa-em-dia
+   npm install --omit=dev
    ```
 
 6. Reinicie o site no painel. Ele fica em `https://LOGIN.alwaysdata.net`.
@@ -108,10 +113,11 @@ Para HTTPS, coloque um proxy reverso (Caddy ou Nginx) na frente e suba com `COOK
 COOKIE_SECURE=1 docker compose up -d --build
 ```
 
-Backup do banco:
+Backup do banco e das chaves de notificação:
 
 ```bash
 docker compose exec casa-em-dia cat /data/db.json > backup-casa-em-dia.json
+docker compose exec casa-em-dia cat /data/vapid.json > backup-vapid.json
 ```
 
 ### Render, Railway, Fly.io ou outra plataforma
@@ -124,6 +130,8 @@ Use o `Dockerfile` do repositório e **monte um volume persistente em `/data`**.
 | `HOST` | `0.0.0.0` |
 | `DATA_DIR` | `/data` |
 | `COOKIE_SECURE` | `1` quando o acesso for HTTPS |
+| `VAPID_SUBJECT` | opcional; contato VAPID (padrão: URL do repositório) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | opcionais; se omitidas, são geradas em `data/vapid.json` |
 
 O health check é `GET /healthz`.
 
@@ -131,7 +139,7 @@ O health check é `GET /healthz`.
 
 ### CI
 
-O GitHub Actions roda as regras de recorrência e o teste completo de API/páginas a cada push (`.github/workflows/ci.yml`).
+O GitHub Actions instala as dependências, roda as regras de recorrência, os testes de notificações e o teste completo de API/páginas a cada push (`.github/workflows/ci.yml`).
 
 ---
 
@@ -213,6 +221,28 @@ A casa sempre precisa de pelo menos um administrador: o servidor recusa rebaixar
 
 Os dois painéis usam **Server-Sent Events (SSE)**: quando alguém cria, conclui ou reabre uma tarefa, os outros navegadores abertos recebem a atualização na hora. O servidor também envia a hora oficial em cada resposta, então a contagem regressiva não depende do relógio do celular estar certo.
 
+### Notificações push
+
+Cada painel tem um botão **Notificações** no topo. Ao ativar, o navegador pede permissão e o dispositivo passa a receber avisos mesmo com a aba fechada:
+
+- **Tarefa nova:** quem foi designado recebe o título e o prazo.
+- **Tarefa concluída:** o criador e os administradores recebem quem concluiu, o título e o horário. Se passou do prazo, o aviso vem marcado como **atrasada**.
+- **Lembrete:** quem ainda tem a tarefa em aberto recebe avisos **3 horas, 1 hora, 30 minutos e 5 minutos** antes do prazo.
+- **Não concluída:** quando o dia vira à **0h**, quem não concluiu e os administradores recebem o aviso com a tarefa e o prazo que passou.
+
+Funciona em **Android**, **iPhone/iPad** (iOS 16.4 ou superior) e **navegadores de PC** compatíveis com Web Push (Chrome, Edge, Firefox e Safari modernos). O serviço precisa estar em **HTTPS** — no Alwaysdata isso já está configurado.
+
+**No iPhone/iPad**, o iOS só libera push para sites instalados na Tela de Início:
+
+1. Abra o site no **Safari**.
+2. Toque em **Compartilhar > Adicionar à Tela de Início**.
+3. Abra o **Casa em Dia** pelo ícone criado (não pela aba do Safari).
+4. Entre e toque em **Notificações**.
+
+Cada pessoa pode ativar em vários dispositivos. A permissão é por navegador/dispositivo; ao sair da conta naquele dispositivo, a inscrição é removida. O servidor verifica lembretes a cada 30 segundos; se ele estiver desligado na hora exata, o aviso pode não sair. As notificações são push do navegador — não são e-mail, SMS ou WhatsApp.
+
+As chaves VAPID são geradas automaticamente em `data/vapid.json` no primeiro uso. Faça backup desse arquivo junto com o `db.json`: se ele for perdido, os dispositivos precisam ativar as notificações novamente.
+
 ### Designação para várias pessoas
 
 Uma tarefa pode ter **vários responsáveis**. Cada um tem seu próprio registro de conclusão e seu próprio status (pendente, no prazo, com atraso). O cartão mostra uma etiqueta por pessoa. A tarefa só aparece como concluída quando todas as partes estiverem concluídas.
@@ -254,7 +284,8 @@ As ocorrências que fecharam o dia sem conclusão ficam reunidas em uma aba sepa
 ## Dados, backup e senha perdida
 
 - Banco: `data/db.json` (criado automaticamente).
-- Backup: basta copiar esse arquivo com o servidor parado.
+- Chaves de notificação: `data/vapid.json` (criado automaticamente).
+- Backup: basta copiar esses dois arquivos com o servidor parado.
 - Senhas são guardadas com **scrypt + salt**; nunca em texto puro.
 - Sessões duram **14 dias** e ficam em cookie `HttpOnly` + `SameSite=Lax`.
 - Para redefinir a senha de alguém sem estar logado, **pare o servidor** (Ctrl+C) e rode:
@@ -271,9 +302,10 @@ Depois suba o servidor de novo. O script se recusa a rodar com o servidor ativo,
 
 ```
 casa-em-dia/
-├─ server.js                 # API + páginas + arquivos estáticos + SSE
+├─ server.js                 # API + páginas + arquivos estáticos + SSE + push
 ├─ lib/
-│  └─ recurrence.js          # regras das tarefas fixas e da virada do dia
+│  ├─ recurrence.js          # regras das tarefas fixas e da virada do dia
+│  └─ notifications.js       # janelas de lembrete e textos de prazo
 ├─ views/
 │  ├─ login.html             # tela de login (sem cadastro)
 │  ├─ admin.html             # casca do painel de administração
@@ -284,6 +316,13 @@ casa-em-dia/
 │  ├─ login.css
 │  ├─ login.js
 │  ├─ favicon.svg
+│  ├─ push.css               # botão e aviso de notificações
+│  ├─ push.js                # ativação/desativação no navegador
+│  ├─ sw.js                  # service worker que mostra as notificações
+│  ├─ manifest.webmanifest   # instalação como app (PWA)
+│  ├─ icon-192.png
+│  ├─ icon-512.png
+│  ├─ badge-96.png
 │  ├─ admin/
 │  │  ├─ admin.css
 │  │  └─ admin.js
@@ -294,11 +333,14 @@ casa-em-dia/
 │  └─ reset-password.js
 ├─ test/
 │  ├─ smoke.mjs              # teste de fumaça da API e das páginas
+│  ├─ notifications.mjs      # janelas de lembrete e textos
 │  └─ recurrence.mjs         # regras de recorrência e fechamento do dia
 ├─ data/
-│  └─ db.json                # criado no primeiro uso
+│  ├─ db.json                # criado no primeiro uso
+│  └─ vapid.json             # chaves de notificação, criadas no primeiro uso
 ├─ iniciar.cmd               # atalho para Windows
-└─ package.json
+├─ package.json
+└─ package-lock.json
 ```
 
 Os arquivos HTML dos painéis e das páginas reservadas ficam em `views/`, fora de `public/`. Assim, não dá para buscar `/admin/index.html` ou `/views/admin.html` e furar a verificação de sessão: o servidor entrega o HTML somente pela rota protegida.
@@ -316,6 +358,11 @@ Todas as rotas de escrita exigem o cabeçalho `X-Requested-With: casa-em-dia` e 
 | GET | `/healthz` | público (health check) |
 | GET | `/api/state` | logado (admin vê tudo; comum vê o que é seu) |
 | GET | `/api/events` | logado (SSE) |
+| GET | `/api/push/config` | público (chave pública VAPID) |
+| GET | `/api/push/status?endpoint=...` | logado |
+| POST | `/api/push/subscribe` | logado |
+| POST | `/api/push/unsubscribe` | logado |
+| POST | `/api/push/test` | logado |
 | POST | `/api/contas/admin` | primeiro acesso, se não houver usuários; depois, admin |
 | POST | `/api/contas/usuario` | admin |
 | POST | `/api/tasks` | admin |
@@ -354,6 +401,24 @@ O `GET /api/state` devolve `serverDay` e `nextResetAt` (a próxima meia-noite lo
 - `missedOccurrences`: as ocorrências dos últimos 30 dias que fecharam sem conclusão, com `date`, `deadline` e os `userIds` que não concluíram.
 - `recurrence`: horário, dias excluídos, datas excluídas e a data de início.
 
+### Notificações na API
+
+`GET /api/push/config` devolve a chave pública VAPID. Depois de obter a inscrição do navegador (`PushSubscription.toJSON()`), envie:
+
+```json
+{
+  "subscription": {
+    "endpoint": "https://...",
+    "keys": {
+      "p256dh": "...",
+      "auth": "..."
+    }
+  }
+}
+```
+
+para `POST /api/push/subscribe`. O servidor guarda até 8 dispositivos por pessoa. `POST /api/push/test` envia um aviso de teste para os dispositivos inscritos.
+
 ---
 
 ## Testes
@@ -364,7 +429,15 @@ O `GET /api/state` devolve `serverDay` e `nextResetAt` (a próxima meia-noite lo
 node test/recurrence.mjs
 ```
 
-Testa o cálculo de horário, dias excluídos, datas específicas, início depois do prazo, ocorrência anterior e o fechamento do dia: **concluída**, **atrasada** (feita depois do prazo e antes da meia-noite) e **não concluída** (sem conclusão até a meia-noite).
+Testa o cálculo de horário, dias excluídos, datas específicas, início depois do prazo, ocorrência anterior e o fechamento do dia: **concluída**, **atrasada** e **não concluída**.
+
+### Notificações (sem servidor)
+
+```bash
+node test/notifications.mjs
+```
+
+Testa as janelas de lembrete (3h, 1h, 30min e 5min) e a formatação dos prazos.
 
 ### API e páginas
 
@@ -401,16 +474,17 @@ O teste cobre:
 - remoção de pessoa e limpeza das designações;
 - proteção do último administrador e da própria conta;
 - CSRF e SSE;
+- configuração, inscrição, status e remoção de notificações push;
 - ausência de referências às páginas reservadas no HTML/JS dos painéis.
 
 ---
 
 ## Segurança e limites
 
-- Pensado para **uma casa**, rodando na rede local.
+- Pensado para **uma casa**, rodando na rede local ou hospedado.
 - As páginas de cadastro **não são públicas**: respondem 404 para quem não é administrador (exceto `/criar-admin/` enquanto não existe nenhuma conta).
 - Crie o primeiro administrador **assim que subir o servidor**. Enquanto não houver nenhuma conta, quem souber o endereço `/criar-admin/` na rede local pode criar o primeiro admin.
 - Não há cadastro público nem recuperação de senha por e-mail.
 - Se for expor na internet, coloque atrás de **HTTPS** (proxy reverso como Caddy/Nginx) e suba com `COOKIE_SECURE=1`.
 - Não há limite de tentativas persistente entre reinícios — o bloqueio é em memória.
-- O servidor não usa `express` nem banco externo de propósito: é fácil de entender, mover e fazer backup.
+- O servidor usa apenas `web-push` como dependência; não usa `express` nem banco externo, para ser fácil de entender, mover e fazer backup.

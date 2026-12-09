@@ -14,7 +14,7 @@
  * /criar-admin/ funciona sem login apenas enquanto não existe nenhum usuário
  * (primeiro acesso). Depois disso, exige sessão de administrador.
  *
- * Node.js puro, sem dependências. Dados em data/db.json.
+ * Node.js com web-push para notificações. Dados em data/db.json.
  */
 
 const http = require('node:http');
@@ -36,6 +36,19 @@ const {
   previousOccurrenceFor,
   missedOccurrencesFor,
 } = require('./lib/recurrence');
+const {
+  reminderStageFor,
+  stageLabel,
+  formatTime,
+  formatDeadlineLabel,
+} = require('./lib/notifications');
+
+let webpush = null;
+try {
+  webpush = require('web-push');
+} catch {
+  console.warn('[push] Pacote web-push não instalado; notificações desativadas.');
+}
 
 // ─────────────────────────────────────────────────────────────
 // Configuração
@@ -64,6 +77,8 @@ const CSP = [
   "img-src 'self' data:",
   "style-src 'self'",
   "script-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
   "connect-src 'self'",
 ].join('; ');
 
@@ -72,6 +87,7 @@ const MIME_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
   ['.json', 'application/json; charset=utf-8'],
+  ['.webmanifest', 'application/manifest+json; charset=utf-8'],
   ['.svg', 'image/svg+xml'],
   ['.png', 'image/png'],
   ['.ico', 'image/x-icon'],
@@ -101,7 +117,14 @@ function fail(status, message) {
 // ─────────────────────────────────────────────────────────────
 // Banco de dados (JSON + escrita atômica)
 // ─────────────────────────────────────────────────────────────
-const emptyDb = () => ({ version: 1, users: [], sessions: [], tasks: [] });
+const emptyDb = () => ({
+  version: 1,
+  users: [],
+  sessions: [],
+  tasks: [],
+  pushSubscriptions: [],
+  notificationLog: {},
+});
 
 function normalizeStoredRecurrence(raw, createdAt) {
   if (!raw || typeof raw !== 'object') return null;
@@ -153,6 +176,21 @@ function normalizeStoredCompletions(list) {
     }));
 }
 
+function isStoredSubscription(value) {
+  if (!value || typeof value !== 'object') return false;
+  const keys = value.keys;
+  return (
+    typeof value.endpoint === 'string' &&
+    value.endpoint.startsWith('https://') &&
+    value.endpoint.length <= 2048 &&
+    typeof value.userId === 'string' &&
+    value.userId &&
+    keys &&
+    typeof keys.p256dh === 'string' &&
+    typeof keys.auth === 'string'
+  );
+}
+
 function normalizeStoredTask(task) {
   const createdAt = task.createdAt || nowIso();
   const recurrence = normalizeStoredRecurrence(task.recurrence, createdAt);
@@ -188,6 +226,15 @@ function loadDb() {
       users: Array.isArray(parsed.users) ? parsed.users : [],
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks.map(normalizeStoredTask) : [],
+      pushSubscriptions: Array.isArray(parsed.pushSubscriptions)
+        ? parsed.pushSubscriptions.filter(isStoredSubscription)
+        : [],
+      notificationLog:
+        parsed.notificationLog &&
+        typeof parsed.notificationLog === 'object' &&
+        !Array.isArray(parsed.notificationLog)
+          ? parsed.notificationLog
+          : {},
     };
   } catch (error) {
     if (error.code === 'ENOENT') return emptyDb();
@@ -204,6 +251,47 @@ function loadDb() {
 }
 
 const db = loadDb();
+
+// ─────────────────────────────────────────────────────────────
+// Notificações push (VAPID)
+// ─────────────────────────────────────────────────────────────
+const VAPID_FILE = path.join(DATA_DIR, 'vapid.json');
+const VAPID_SUBJECT =
+  process.env.VAPID_SUBJECT || 'https://github.com/caiquewxz/casa-em-dia';
+
+function loadVapidKeys() {
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    return {
+      publicKey: process.env.VAPID_PUBLIC_KEY,
+      privateKey: process.env.VAPID_PRIVATE_KEY,
+    };
+  }
+
+  try {
+    if (fs.existsSync(VAPID_FILE)) {
+      const saved = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8'));
+      if (saved && saved.publicKey && saved.privateKey) return saved;
+    }
+  } catch (error) {
+    console.warn('[push] Não foi possível ler as chaves VAPID:', error.message);
+  }
+
+  const generated = webpush.generateVAPIDKeys();
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(VAPID_FILE, `${JSON.stringify(generated, null, 2)}\n`, {
+      mode: 0o600,
+    });
+  } catch (error) {
+    console.warn('[push] Não foi possível salvar as chaves VAPID:', error.message);
+  }
+  return generated;
+}
+
+const vapid = webpush ? loadVapidKeys() : null;
+if (webpush) {
+  webpush.setVapidDetails(VAPID_SUBJECT, vapid.publicKey, vapid.privateKey);
+}
 
 let saveQueue = Promise.resolve();
 function save() {
@@ -469,6 +557,341 @@ function dayContext() {
 }
 
 // ─────────────────────────────────────────────────────────────
+// Notificações
+// ─────────────────────────────────────────────────────────────
+function userName(userId) {
+  const user = db.users.find((item) => item.id === userId);
+  return user ? user.displayName || user.username : 'Conta removida';
+}
+
+function userUrl(userId) {
+  const user = db.users.find((item) => item.id === userId);
+  return user && user.role === 'admin' ? '/admin/' : '/usuario/';
+}
+
+function wasNotified(key) {
+  return Boolean(db.notificationLog && db.notificationLog[key]);
+}
+
+function markNotified(key) {
+  if (!db.notificationLog || typeof db.notificationLog !== 'object') {
+    db.notificationLog = {};
+  }
+  db.notificationLog[key] = nowIso();
+}
+
+function pruneNotificationLog() {
+  const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
+  let changed = false;
+  for (const [key, at] of Object.entries(db.notificationLog || {})) {
+    if (!Number.isFinite(Date.parse(at)) || Date.parse(at) < cutoff) {
+      delete db.notificationLog[key];
+      changed = true;
+    }
+  }
+  if (changed) save();
+}
+
+async function sendPushToUser(userId, payload) {
+  if (!webpush || !vapid) return 0;
+  const subscriptions = db.pushSubscriptions.filter((item) => item.userId === userId);
+  if (subscriptions.length === 0) return 0;
+
+  let removed = false;
+  let delivered = 0;
+  await Promise.all(
+    subscriptions.map(async (subscription) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: subscription.endpoint, keys: subscription.keys },
+          JSON.stringify(payload),
+          {
+            TTL: 24 * 60 * 60,
+            urgency: payload.urgency || 'normal',
+          },
+        );
+        delivered += 1;
+      } catch (error) {
+        if (error.statusCode === 404 || error.statusCode === 410) {
+          db.pushSubscriptions = db.pushSubscriptions.filter(
+            (item) => item.id !== subscription.id,
+          );
+          removed = true;
+        } else {
+          console.warn(
+            `[push] Falha ao enviar para ${userId}:`,
+            error.statusCode || error.message,
+          );
+        }
+      }
+    }),
+  );
+
+  if (removed) save();
+  return delivered;
+}
+
+async function sendPushToUsers(userIds, payloadFor) {
+  const unique = [...new Set(userIds.filter(Boolean))];
+  await Promise.all(unique.map((userId) => sendPushToUser(userId, payloadFor(userId))));
+}
+
+function notificationDeadlineFor(task, todayKey = localDateKey()) {
+  if (!task.recurrence) {
+    if (!task.deadline) return null;
+    return {
+      deadline: task.deadline,
+      date: localDateKey(new Date(task.deadline)),
+    };
+  }
+
+  const occurrence = occurrenceFor(task, todayKey);
+  if (!occurrence) return null;
+  if (occurrence.state === 'active') {
+    return { deadline: occurrence.deadline, date: occurrence.date };
+  }
+  if (occurrence.nextDeadline) {
+    return { deadline: occurrence.nextDeadline, date: occurrence.nextDate };
+  }
+  return null;
+}
+
+async function notifyNewAssignees(task, userIds, actor) {
+  if (!webpush) return;
+  const info = notificationDeadlineFor(task);
+  const deadlineLabel = info
+    ? formatDeadlineLabel(info.deadline)
+    : 'sem prazo definido';
+  let changed = false;
+
+  for (const userId of new Set(userIds)) {
+    if (!userId || userId === actor.id) continue;
+    if (!db.users.some((item) => item.id === userId)) continue;
+    const key = `new:${task.id}:${userId}`;
+    if (wasNotified(key)) continue;
+    markNotified(key);
+    changed = true;
+    void sendPushToUser(userId, {
+      title: 'Nova tarefa na casa',
+      body: `Nova tarefa para você: "${task.title}". Prazo: ${deadlineLabel}.`,
+      url: userUrl(userId),
+      tag: `new-${task.id}`,
+      data: { taskId: task.id, kind: 'new' },
+    });
+  }
+
+  if (changed) save();
+}
+
+async function notifyCompletion(task, assignment, actor, completedAt) {
+  if (!webpush) return;
+  const todayKey = localDateKey();
+  const occurrence = task.recurrence ? occurrenceFor(task, todayKey) : null;
+  const deadline = task.recurrence ? occurrence && occurrence.deadline : task.deadline;
+  const late = Boolean(deadline && Date.parse(completedAt) > Date.parse(deadline));
+  const occurrenceDate = task.recurrence
+    ? (occurrence && occurrence.date) || todayKey
+    : localDateKey(new Date(completedAt));
+  const key = `done:${task.id}:${occurrenceDate}:${assignment.userId}:${completedAt}`;
+  if (wasNotified(key)) return;
+  markNotified(key);
+  save();
+
+  const recipients = new Set();
+  if (task.createdBy) recipients.add(task.createdBy);
+  for (const user of db.users) {
+    if (user.role === 'admin') recipients.add(user.id);
+  }
+  recipients.delete(actor.id);
+
+  const time = formatTime(completedAt);
+  const title = late ? 'Tarefa concluída com atraso' : 'Tarefa concluída';
+  const body = `${actor.displayName} concluiu "${task.title}" às ${time}${late ? ' · Atrasada' : ''}.`;
+
+  for (const userId of recipients) {
+    void sendPushToUser(userId, {
+      title,
+      body,
+      url: userUrl(userId),
+      tag: `done-${task.id}-${assignment.userId}`,
+      data: { taskId: task.id, kind: 'done' },
+    });
+  }
+}
+
+async function notifyMissedForDate(dateKey) {
+  if (!webpush) return;
+  const todayKey = localDateKey();
+  const admins = db.users.filter((user) => user.role === 'admin');
+  let changed = false;
+
+  const notifyMissedUser = (task, userId, deadline, personalBody) => {
+    const key = `miss:${task.id}:${dateKey}:${userId}`;
+    if (wasNotified(key)) return;
+    markNotified(key);
+    changed = true;
+    void sendPushToUser(userId, {
+      title: 'Tarefa não concluída',
+      body: personalBody,
+      url: userUrl(userId),
+      tag: `miss-${task.id}-${dateKey}`,
+      data: { taskId: task.id, kind: 'missed', date: dateKey },
+    });
+  };
+
+  const notifyAdmins = (task, names, deadline) => {
+    const time = formatTime(deadline);
+    const summary = names.length
+      ? `"${task.title}" não foi concluída por ${names.join(', ')}. O prazo era ${time}.`
+      : `"${task.title}" não foi concluída. O prazo era ${time}.`;
+
+    for (const admin of admins) {
+      const key = `missadmin:${task.id}:${dateKey}:${admin.id}`;
+      if (wasNotified(key)) continue;
+      markNotified(key);
+      changed = true;
+      void sendPushToUser(admin.id, {
+        title: 'Tarefa não concluída',
+        body: summary,
+        url: '/admin/',
+        tag: `missadmin-${task.id}-${dateKey}`,
+        data: { taskId: task.id, kind: 'missed', date: dateKey },
+      });
+    }
+  };
+
+  for (const task of db.tasks) {
+    if (task.recurrence) {
+      const missed = missedOccurrencesFor(task, todayKey).find(
+        (entry) => entry.date === dateKey,
+      );
+      if (!missed) continue;
+      const names = missed.userIds.map(userName).filter(Boolean);
+      for (const userId of missed.userIds) {
+        notifyMissedUser(
+          task,
+          userId,
+          missed.deadline,
+          `Você não concluiu "${task.title}". O prazo era ${formatTime(missed.deadline)}.`,
+        );
+      }
+      notifyAdmins(task, names, missed.deadline);
+      continue;
+    }
+
+    if (!task.deadline) continue;
+    if (localDateKey(new Date(task.deadline)) !== dateKey) continue;
+    const deadlineMs = Date.parse(task.deadline);
+    const pending = task.assignments.filter((assignment) => {
+      if (assignment.completedAt) return false;
+      const assignedAt = Date.parse(assignment.assignedAt);
+      return !Number.isFinite(assignedAt) || assignedAt <= deadlineMs;
+    });
+    if (pending.length === 0) continue;
+    const names = pending.map((assignment) => userName(assignment.userId)).filter(Boolean);
+    const time = formatTime(task.deadline);
+
+    for (const assignment of pending) {
+      notifyMissedUser(
+        task,
+        assignment.userId,
+        task.deadline,
+        `Você não concluiu "${task.title}". O prazo era ${time}.`,
+      );
+    }
+    notifyAdmins(task, names, task.deadline);
+  }
+
+  if (changed) save();
+}
+
+async function sendDueReminders() {
+  if (!webpush) return;
+  const todayKey = localDateKey();
+  const now = Date.now();
+  let changed = false;
+
+  const remind = (task, userId, dateKey, stage, deadline) => {
+    const key = `rem:${task.id}:${dateKey}:${userId}:${stage}`;
+    if (wasNotified(key)) return;
+    if (!db.users.some((item) => item.id === userId)) return;
+    markNotified(key);
+    changed = true;
+    void sendPushToUser(userId, {
+      title: `Lembrete: ${stageLabel(stage)} para o prazo`,
+      body: `"${task.title}" vence ${formatDeadlineLabel(deadline)}.`,
+      url: userUrl(userId),
+      tag: `rem-${task.id}-${stage}`,
+      urgency: stage === '5m' ? 'high' : 'normal',
+      data: { taskId: task.id, kind: 'reminder', stage },
+    });
+  };
+
+  for (const task of db.tasks) {
+    if (task.recurrence) {
+      const occurrence = occurrenceFor(task, todayKey);
+      if (!occurrence || occurrence.state !== 'active') continue;
+      const deadlineMs = Date.parse(occurrence.deadline);
+      const stage = reminderStageFor(deadlineMs - now);
+      if (!stage) continue;
+
+      for (const assignment of task.assignments) {
+        if (completionFor(task, occurrence.date, assignment.userId)) continue;
+        if (Date.parse(assignment.assignedAt) > deadlineMs) continue;
+        remind(task, assignment.userId, occurrence.date, stage, occurrence.deadline);
+      }
+      continue;
+    }
+
+    if (!task.deadline) continue;
+    const deadlineMs = Date.parse(task.deadline);
+    const stage = reminderStageFor(deadlineMs - now);
+    if (!stage) continue;
+    const dateKey = localDateKey(new Date(task.deadline));
+
+    for (const assignment of task.assignments) {
+      if (assignment.completedAt) continue;
+      if (Date.parse(assignment.assignedAt) > deadlineMs) continue;
+      remind(task, assignment.userId, dateKey, stage, task.deadline);
+    }
+  }
+
+  if (changed) save();
+}
+
+let lastNotificationDay = localDateKey();
+let notificationTickRunning = false;
+
+async function runNotificationTick() {
+  if (!webpush || notificationTickRunning) return;
+  notificationTickRunning = true;
+  try {
+    const current = localDateKey();
+    if (current !== lastNotificationDay) {
+      const previous = lastNotificationDay;
+      lastNotificationDay = current;
+      await notifyMissedForDate(previous);
+    }
+    await sendDueReminders();
+    pruneNotificationLog();
+  } catch (error) {
+    console.error('[push] Falha no ciclo de notificações:', error.message);
+  } finally {
+    notificationTickRunning = false;
+  }
+}
+
+function startNotificationScheduler() {
+  if (!webpush) return;
+  const previousDay = localDateKey(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  setTimeout(() => {
+    void notifyMissedForDate(previousDay);
+    void runNotificationTick();
+  }, 5000).unref?.();
+  setInterval(() => void runNotificationTick(), 30 * 1000).unref?.();
+}
+
+// ─────────────────────────────────────────────────────────────
 // HTTP helpers
 // ─────────────────────────────────────────────────────────────
 function sendJson(res, status, payload, headers = {}) {
@@ -650,6 +1073,127 @@ route('POST', '/api/auth/logout', ({ req, res }) => {
 });
 
 // ─────────────────────────────────────────────────────────────
+// Rotas — notificações push
+// ─────────────────────────────────────────────────────────────
+function parsePushSubscription(raw) {
+  if (!raw || typeof raw !== 'object') {
+    fail(400, 'Assinatura de notificação inválida.');
+  }
+
+  const endpoint = text(raw.endpoint);
+  if (!endpoint.startsWith('https://') || endpoint.length > 2048) {
+    fail(400, 'Endereço de notificação inválido.');
+  }
+  try {
+    new URL(endpoint);
+  } catch {
+    fail(400, 'Endereço de notificação inválido.');
+  }
+
+  const keys = raw.keys && typeof raw.keys === 'object' ? raw.keys : {};
+  const p256dh = text(keys.p256dh);
+  const auth = text(keys.auth);
+  let publicKey;
+  let authSecret;
+  try {
+    publicKey = Buffer.from(p256dh, 'base64url');
+    authSecret = Buffer.from(auth, 'base64url');
+  } catch {
+    fail(400, 'Chaves de notificação inválidas.');
+  }
+  if (publicKey.length !== 65 || authSecret.length !== 16) {
+    fail(400, 'Chaves de notificação inválidas.');
+  }
+
+  return { endpoint, keys: { p256dh, auth } };
+}
+
+route('GET', '/api/push/config', ({ res }) => {
+  sendJson(res, 200, {
+    enabled: Boolean(webpush && vapid),
+    publicKey: vapid ? vapid.publicKey : null,
+  });
+});
+
+route('GET', '/api/push/status', ({ req, res, user }) => {
+  requireUser(user);
+  const endpoint = text(
+    new URL(req.url || '/', 'http://localhost').searchParams.get('endpoint') || '',
+  ).slice(0, 2048);
+  sendJson(res, 200, {
+    enabled: Boolean(webpush && vapid),
+    subscribed: db.pushSubscriptions.some(
+      (item) => item.userId === user.id && item.endpoint === endpoint,
+    ),
+    devices: db.pushSubscriptions.filter((item) => item.userId === user.id).length,
+  });
+});
+
+route('POST', '/api/push/subscribe', ({ req, res, body, user }) => {
+  requireUser(user);
+  if (!webpush || !vapid) fail(503, 'Notificações estão desativadas no servidor.');
+
+  const parsed = parsePushSubscription(body.subscription);
+  db.pushSubscriptions = db.pushSubscriptions.filter(
+    (item) => item.endpoint !== parsed.endpoint,
+  );
+
+  const own = db.pushSubscriptions.filter((item) => item.userId === user.id);
+  if (own.length >= 8) {
+    const oldest = own
+      .slice()
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+      .slice(0, own.length - 7);
+    const removeIds = new Set(oldest.map((item) => item.id));
+    db.pushSubscriptions = db.pushSubscriptions.filter(
+      (item) => !removeIds.has(item.id),
+    );
+  }
+
+  db.pushSubscriptions.push({
+    id: uid(),
+    userId: user.id,
+    endpoint: parsed.endpoint,
+    keys: parsed.keys,
+    createdAt: nowIso(),
+    userAgent: text(req.headers['user-agent']).slice(0, 300),
+  });
+  save();
+  sendJson(res, 201, {
+    ok: true,
+    serverNow: nowIso(),
+    devices: db.pushSubscriptions.filter((item) => item.userId === user.id).length,
+  });
+});
+
+route('POST', '/api/push/unsubscribe', ({ res, body, user }) => {
+  requireUser(user);
+  const endpoint = text(body.endpoint).slice(0, 2048);
+  if (!endpoint) fail(400, 'Endereço de notificação ausente.');
+
+  const before = db.pushSubscriptions.length;
+  db.pushSubscriptions = db.pushSubscriptions.filter(
+    (item) => !(item.userId === user.id && item.endpoint === endpoint),
+  );
+  if (db.pushSubscriptions.length !== before) save();
+  sendJson(res, 200, { ok: true, serverNow: nowIso() });
+});
+
+route('POST', '/api/push/test', async ({ res, user }) => {
+  requireUser(user);
+  if (!webpush || !vapid) fail(503, 'Notificações estão desativadas no servidor.');
+
+  const devices = await sendPushToUser(user.id, {
+    title: 'Notificações ativadas',
+    body: 'A partir de agora você recebe os avisos do Casa em Dia neste dispositivo.',
+    url: userUrl(user.id),
+    tag: 'push-test',
+    data: { kind: 'test' },
+  });
+  sendJson(res, 200, { ok: true, serverNow: nowIso(), devices });
+});
+
+// ─────────────────────────────────────────────────────────────
 // Rotas — estado do painel
 // ─────────────────────────────────────────────────────────────
 route('GET', '/api/state', ({ res, user }) => {
@@ -795,6 +1339,7 @@ route('POST', '/api/tasks', ({ res, body, user }) => {
   db.tasks.push(task);
   save();
   broadcast();
+  void notifyNewAssignees(task, assigneeIds, user);
   const { todayKey, nextResetAt } = dayContext();
   sendJson(res, 201, {
     serverNow: nowIso(),
@@ -808,6 +1353,7 @@ route('PATCH', '/api/tasks/:id', ({ res, params, body, user }) => {
   requireAdmin(user);
   const task = db.tasks.find((item) => item.id === params.id);
   if (!task) fail(404, 'Tarefa não encontrada.');
+  const previousAssigneeIds = new Set(task.assignments.map((assignment) => assignment.userId));
 
   if (body.title !== undefined) task.title = validateTaskTitle(body.title);
   if (body.description !== undefined) task.description = text(body.description).slice(0, 1000);
@@ -890,6 +1436,10 @@ route('PATCH', '/api/tasks/:id', ({ res, params, body, user }) => {
 
   save();
   broadcast();
+  const added = task.assignments
+    .filter((assignment) => !previousAssigneeIds.has(assignment.userId))
+    .map((assignment) => assignment.userId);
+  if (added.length > 0) void notifyNewAssignees(task, added, user);
   const { todayKey, nextResetAt } = dayContext();
   sendJson(res, 200, {
     serverNow: nowIso(),
@@ -922,6 +1472,7 @@ route('POST', '/api/tasks/:id/assignments/:userId/complete', ({ res, params, use
 
   const { todayKey, nextResetAt } = dayContext();
   const occurrence = occurrenceFor(task, todayKey);
+  const completedAt = nowIso();
 
   if (task.recurrence) {
     if (!occurrence || occurrence.state !== 'active') {
@@ -934,15 +1485,16 @@ route('POST', '/api/tasks/:id/assignments/:userId/complete', ({ res, params, use
     task.completions.push({
       date: occurrence.date,
       userId: assignment.userId,
-      completedAt: nowIso(),
+      completedAt,
     });
   } else {
     if (assignment.completedAt) fail(409, 'Essa tarefa já foi marcada como concluída.');
-    assignment.completedAt = nowIso();
+    assignment.completedAt = completedAt;
   }
 
   save();
   broadcast();
+  void notifyCompletion(task, assignment, user, completedAt);
   sendJson(res, 200, {
     serverNow: nowIso(),
     serverDay: todayKey,
@@ -1037,6 +1589,7 @@ route('DELETE', '/api/users/:id', ({ res, params, user }) => {
 
   db.users = db.users.filter((item) => item.id !== target.id);
   db.sessions = db.sessions.filter((session) => session.userId !== target.id);
+  db.pushSubscriptions = db.pushSubscriptions.filter((item) => item.userId !== target.id);
   for (const task of db.tasks) {
     task.assignments = task.assignments.filter((assignment) => assignment.userId !== target.id);
     if (task.recurrence) {
@@ -1097,6 +1650,8 @@ async function sendView(req, res, filename, { inline = false } = {}) {
       "img-src 'self' data:",
       `style-src 'self' 'nonce-${nonce}'`,
       `script-src 'self' 'nonce-${nonce}'`,
+      "worker-src 'self'",
+      "manifest-src 'self'",
       "connect-src 'self'",
     ].join('; ');
   }
@@ -1397,6 +1952,7 @@ server.listen(PORT, HOST, () => {
 
 pruneSessions();
 setInterval(pruneSessions, 60 * 60 * 1000).unref();
+startNotificationScheduler();
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {

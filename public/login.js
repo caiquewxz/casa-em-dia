@@ -52,3 +52,9 @@ form.addEventListener('submit', async (event) => {
     button.disabled = false;
   }
 });
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {
+    /* o app continua funcionando sem service worker */
+  });
+}

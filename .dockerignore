@@ -2,10 +2,17 @@
 .github
 data
 .test-data
+.host-test
 .e2e-data
 .smoke-final
+.notif-test
+.miss-test
+.push-test
+.push-send-test
+.browser-test
 node_modules
 *.log
+*.pem
 .DS_Store
 README.md
 test

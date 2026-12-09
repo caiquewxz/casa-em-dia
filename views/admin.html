@@ -7,6 +7,13 @@
   <meta name="theme-color" content="#16241f">
   <title>Casa em Dia — administração</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Casa em Dia">
+  <link rel="stylesheet" href="/push.css">
   <link rel="stylesheet" href="/admin/admin.css">
 </head>
 <body>
@@ -69,6 +76,11 @@
             <span class="clock" data-clock>--:--:--</span>
             <span class="clock-date" data-date>—</span>
           </div>
+          <button class="push-btn" type="button" data-push-toggle aria-label="Ativar notificações" aria-pressed="false" title="Ativar notificações">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18.1 9.7a6.1 6.1 0 0 0-12.2 0c0 4.2-1.8 5.5-2.4 6.2h17c-.6-.7-2.4-2-2.4-6.2"/><path d="M9.7 19.2a2.5 2.5 0 0 0 4.6 0"/></svg>
+            <span class="push-label">Notificações</span>
+            <span class="push-dot" aria-hidden="true"></span>
+          </button>
           <button class="btn btn-primary" type="button" data-action="open-task">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.6v12.8"/><path d="M5.6 12h12.8"/></svg>
             Nova tarefa
@@ -83,6 +95,7 @@
   <div id="modal-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="/push.js" defer></script>
   <script src="/admin/admin.js" defer></script>
 </body>
 </html>

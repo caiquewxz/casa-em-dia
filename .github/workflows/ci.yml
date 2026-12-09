@@ -22,9 +22,16 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24'
+          cache: npm
+
+      - name: Dependências
+        run: npm ci
 
       - name: Regras de recorrência
         run: node test/recurrence.mjs
+
+      - name: Notificações
+        run: node test/notifications.mjs
 
       - name: API, páginas e permissões
         env:

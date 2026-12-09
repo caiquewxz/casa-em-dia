@@ -17,5 +17,16 @@ echo Iniciando o Casa em Dia...
 echo Abra http://localhost:3000 no navegador.
 echo.
 
+if not exist "node_modules" (
+  echo Instalando dependencias pela primeira vez...
+  call npm install --omit=dev
+  if errorlevel 1 (
+    echo.
+    echo Nao foi possivel instalar as dependencias.
+    pause
+    exit /b 1
+  )
+)
+
 node server.js
 pause

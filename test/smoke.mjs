@@ -97,6 +97,17 @@ async function main() {
   expectStatus('GET /healthz', health, 200);
   check('healthz responde ok', health.data && health.data.ok === true);
 
+  const pushConfig = await request('/api/push/config');
+  expectStatus('GET /api/push/config', pushConfig, 200);
+  check(
+    'configuração push expõe a chave pública',
+    pushConfig.data &&
+      pushConfig.data.enabled === true &&
+      typeof pushConfig.data.publicKey === 'string' &&
+      pushConfig.data.publicKey.length > 80,
+    JSON.stringify(pushConfig.data),
+  );
+
   const adminAnon = await request('/admin/', { redirect: 'manual' });
   expectStatus('GET /admin/ sem sessão', adminAnon, 302);
   check('redireciona para o login', adminAnon.headers.get('location') === '/');
@@ -133,7 +144,62 @@ async function main() {
   const adminPage = await request('/admin/', { client: admin });
   expectStatus('GET /admin/ como admin', adminPage, 200);
   check('painel carrega seu próprio JS', adminPage.text.includes('/admin/admin.js'));
+  check('painel carrega o helper de notificações', adminPage.text.includes('/push.js'));
+  check('painel tem botão de notificações', adminPage.text.includes('data-push-toggle'));
   check('painel não menciona cadastros reservados', !/criar-(admin|usuario)/.test(adminPage.text));
+
+  const fakeSubscription = {
+    endpoint: `https://example.invalid/push/${'a'.repeat(24)}`,
+    keys: {
+      p256dh: Buffer.alloc(65, 7).toString('base64url'),
+      auth: Buffer.alloc(16, 3).toString('base64url'),
+    },
+  };
+
+  const subscribe = await request('/api/push/subscribe', {
+    method: 'POST',
+    client: admin,
+    body: { subscription: fakeSubscription },
+  });
+  expectStatus('POST /api/push/subscribe', subscribe, 201);
+  check('assinatura fica vinculada ao admin', subscribe.data && subscribe.data.devices === 1);
+
+  const pushStatus = await request(
+    `/api/push/status?endpoint=${encodeURIComponent(fakeSubscription.endpoint)}`,
+    { client: admin },
+  );
+  expectStatus('GET /api/push/status', pushStatus, 200);
+  check('status confirma a assinatura', pushStatus.data && pushStatus.data.subscribed === true);
+
+  const invalidSubscription = await request('/api/push/subscribe', {
+    method: 'POST',
+    client: admin,
+    body: { subscription: { endpoint: 'https://example.invalid/x', keys: {} } },
+  });
+  expectStatus('assinatura inválida', invalidSubscription, 400);
+
+  const subscribeWithoutCsrf = await request('/api/push/subscribe', {
+    method: 'POST',
+    client: admin,
+    csrf: false,
+    body: { subscription: fakeSubscription },
+  });
+  expectStatus('assinatura sem CSRF', subscribeWithoutCsrf, 403);
+
+  const unsubscribe = await request('/api/push/unsubscribe', {
+    method: 'POST',
+    client: admin,
+    body: { endpoint: fakeSubscription.endpoint },
+  });
+  expectStatus('POST /api/push/unsubscribe', unsubscribe, 200);
+  const afterUnsubscribe = await request(
+    `/api/push/status?endpoint=${encodeURIComponent(fakeSubscription.endpoint)}`,
+    { client: admin },
+  );
+  check(
+    'status volta a falso após desativar',
+    afterUnsubscribe.data && afterUnsubscribe.data.subscribed === false,
+  );
 
   const setupAsAdmin = await request('/criar-admin/', { client: admin });
   expectStatus('GET /criar-admin/ como admin', setupAsAdmin, 200);
