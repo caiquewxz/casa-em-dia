@@ -11,7 +11,8 @@ Feito em Node.js puro, sem dependências e sem build. Os dados ficam em um únic
 Agora o administrador e o usuário comum têm **painéis separados, em endereços separados**, e os cadastros ficam em **páginas reservadas que não aparecem em lugar nenhum do site**.
 
 - **Código:** https://github.com/caiquewxz/casa-em-dia
-- **Hospedagem gratuita:** veja [Hospedagem](#hospedagem) — opções que não dependem de um PC ligado.
+- **Site ao vivo:** https://casaemdia.alwaysdata.net
+- **Hospedagem:** Alwaysdata Free (1 GB, Node.js, disco persistente, sem cartão). Veja [Hospedagem](#hospedagem).
 
 ---
 
@@ -51,7 +52,7 @@ Este projeto precisa de um processo Node e de um disco para o `db.json`. Para ro
 
 #### Alwaysdata Free (recomendado)
 
-Plano gratuito com **1 GB de SSD**, Node.js, SSH e disco persistente, sem cartão.
+Este projeto está publicado em **https://casaemdia.alwaysdata.net** usando o plano gratuito: **1 GB de SSD**, 256 MB de RAM, Node.js, SSH e disco persistente, sem cartão.
 
 1. Crie a conta em https://www.alwaysdata.com/en/register/?p=2012.
 2. No painel, vá em **Web > Sites > Add a site** e escolha **Node.js**.
