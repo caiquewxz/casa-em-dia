@@ -11,9 +11,7 @@ Feito em Node.js puro, sem dependências e sem build. Os dados ficam em um únic
 Agora o administrador e o usuário comum têm **painéis separados, em endereços separados**, e os cadastros ficam em **páginas reservadas que não aparecem em lugar nenhum do site**.
 
 - **Código:** https://github.com/caiquewxz/casa-em-dia
-- **Site ao vivo:** https://tucson-universal-alike-symantec.trycloudflare.com
-
-> O site ao vivo está publicado por um **Cloudflare Quick Tunnel** apontando para o servidor local. Ele funciona enquanto este computador e o túnel estiverem ligados; a URL pode mudar se o túnel for reiniciado. Para uso permanente, veja a seção **Hospedagem** e rode com Docker em um servidor/VPS com volume persistente.
+- **Hospedagem gratuita:** veja [Hospedagem](#hospedagem) — opções que não dependem de um PC ligado.
 
 ---
 
@@ -47,7 +45,53 @@ PORT=3001 node server.js
 
 ## Hospedagem
 
-### Docker (recomendado para uso contínuo)
+### Grátis, sem depender do seu PC
+
+Este projeto precisa de um processo Node e de um disco para o `db.json`. Para rodar de graça sem manter um computador ligado:
+
+#### Alwaysdata Free (recomendado)
+
+Plano gratuito com **100 MB**, Node.js, SSH e disco persistente, sem cartão.
+
+1. Crie a conta em https://www.alwaysdata.com/en/signup/.
+2. No painel, vá em **Web > Sites > Add a site** e escolha **Node.js**.
+3. No campo de comando, use (trocando `LOGIN` pelo seu login):
+
+   ```bash
+   node /home/LOGIN/casa-em-dia/server.js
+   ```
+
+4. Em **Environment**, adicione:
+
+   ```text
+   COOKIE_SECURE=1
+   DATA_DIR=/home/LOGIN/casa-em-dia/data
+   ```
+
+5. Conecte por SSH e clone o repositório:
+
+   ```bash
+   ssh LOGIN@ssh-LOGIN.alwaysdata.net
+   git clone https://github.com/caiquewxz/casa-em-dia.git
+   ```
+
+6. Reinicie o site no painel. Ele fica em `https://LOGIN.alwaysdata.net`.
+
+O `HOST`/`IP` e o `PORT` são fornecidos pela Alwaysdata; o app já usa essas variáveis.
+
+#### Serv00
+
+Plano gratuito com **3 GB**, Node.js, SSH e bancos, sem cartão: https://www.serv00.com/. É uma opção com mais espaço, mas a configuração de Node no Serv00 usa `public_nodejs`/Passenger e é um pouco mais trabalhosa.
+
+#### Oracle Cloud Always Free
+
+VPS gratuita 24/7 (até 4 núcleos ARM e 24 GB de RAM, com 200 GB de disco). Exige cartão apenas para verificação. É a melhor opção se você quiser um servidor completo com Docker e volume persistente.
+
+#### Render / Koyeb
+
+Os planos gratuitos são fáceis de ligar ao GitHub, mas **não têm disco persistente** (e o Koyeb pede cartão). Contas e tarefas podem sumir quando o serviço reiniciar. Use somente para demonstração ou com um banco externo.
+
+### Docker (VPS, Oracle, etc.)
 
 O projeto tem `Dockerfile` e `compose.yaml`. Em um servidor com Docker:
 

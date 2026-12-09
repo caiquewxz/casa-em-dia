@@ -47,7 +47,7 @@ const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : pat
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const LOCK_FILE = path.join(DATA_DIR, '.server.pid');
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || process.env.IP || '0.0.0.0';
 const SECURE_COOKIE = process.env.COOKIE_SECURE === '1';
 
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
