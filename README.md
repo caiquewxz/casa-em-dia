@@ -1,5 +1,7 @@
 # Casa em Dia
 
+[![CI](https://github.com/caiquewxz/casa-em-dia/actions/workflows/ci.yml/badge.svg)](https://github.com/caiquewxz/casa-em-dia/actions/workflows/ci.yml)
+
 Painel web para organizar as tarefas da casa: cada tarefa tem um **horário limite**, um ou mais **responsáveis** e uma **contagem regressiva em tempo real**. Quem foi designado marca a própria parte como concluída — e o painel registra se foi **no prazo** ou **com atraso**.
 
 Também dá para criar **tarefas fixas**, que repetem todos os dias no mesmo horário, com dias de exclusão e progresso reiniciado à meia-noite.
@@ -7,6 +9,11 @@ Também dá para criar **tarefas fixas**, que repetem todos os dias no mesmo hor
 Feito em Node.js puro, sem dependências e sem build. Os dados ficam em um único arquivo JSON.
 
 Agora o administrador e o usuário comum têm **painéis separados, em endereços separados**, e os cadastros ficam em **páginas reservadas que não aparecem em lugar nenhum do site**.
+
+- **Código:** https://github.com/caiquewxz/casa-em-dia
+- **Site ao vivo:** https://tucson-universal-alike-symantec.trycloudflare.com
+
+> O site ao vivo está publicado por um **Cloudflare Quick Tunnel** apontando para o servidor local. Ele funciona enquanto este computador e o túnel estiverem ligados; a URL pode mudar se o túnel for reiniciado. Para uso permanente, veja a seção **Hospedagem** e rode com Docker em um servidor/VPS com volume persistente.
 
 ---
 
