@@ -4,6 +4,10 @@ data/
 .e2e-data/
 .smoke-final/
 .final-test/
+.final-tz/
+.tz-test/
+.maint-test/
+.color-test/
 .notif-test/
 .miss-test/
 .push-test/

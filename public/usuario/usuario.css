@@ -1,19 +1,19 @@
 /* Casa em Dia — painel do usuário comum */
 
 :root {
-  --bg: #f7f5ef;
+  --bg: #f8f2f1;
   --surface: #ffffff;
-  --ink: #26241f;
-  --ink-soft: #3b382f;
-  --muted: #716b60;
-  --muted-2: #948d80;
-  --line: #e7e1d5;
-  --line-strong: #d8d1c2;
+  --ink: #261f1f;
+  --ink-soft: #3d3333;
+  --muted: #756b6b;
+  --muted-2: #978b8b;
+  --line: #eadfdc;
+  --line-strong: #dbcbc7;
 
-  --brand: #2f6b57;
-  --brand-dark: #245344;
-  --brand-strong: #24564a;
-  --brand-soft: #e6f0ea;
+  --brand: #a12832;
+  --brand-dark: #7e1d26;
+  --brand-strong: #7e1d26;
+  --brand-soft: #f6e3e5;
 
   --gold: #a8752a;
   --gold-dark: #855a13;
@@ -45,7 +45,7 @@ body {
   color: var(--ink);
   background-color: var(--bg);
   background-image:
-    radial-gradient(900px 460px at 8% -8%, #e8f0e8 0%, rgba(232, 240, 232, 0) 62%),
+    radial-gradient(900px 460px at 8% -8%, #f4e5e7 0%, rgba(244, 229, 231, 0) 62%),
     radial-gradient(760px 420px at 100% -4%, #f8eedf 0%, rgba(248, 238, 223, 0) 58%);
   background-attachment: fixed;
   font-family: var(--font);
@@ -79,7 +79,7 @@ button {
 }
 
 ::selection {
-  background: rgba(47, 107, 87, 0.18);
+  background: rgba(161, 40, 50, 0.18);
 }
 
 /* ── Topo ────────────────────────────────────────────────── */
@@ -118,7 +118,7 @@ button {
   border-radius: 12px;
   background: var(--brand);
   color: #fff;
-  box-shadow: 0 6px 14px rgba(47, 107, 87, 0.22);
+  box-shadow: 0 6px 14px rgba(161, 40, 50, 0.22);
   flex: none;
 }
 
@@ -310,7 +310,7 @@ button {
   height: 6px;
   border-radius: 50%;
   background: var(--brand);
-  box-shadow: 0 0 0 0 rgba(47, 107, 87, 0.35);
+  box-shadow: 0 0 0 0 rgba(161, 40, 50, 0.35);
   animation: pulse 2.4s infinite;
 }
 
@@ -469,7 +469,7 @@ button {
 .task.late-done { border-left-color: var(--gold); }
 .task.done {
   border-left-color: var(--brand);
-  background: linear-gradient(0deg, rgba(47, 107, 87, 0.025), rgba(47, 107, 87, 0.025)), var(--surface);
+  background: linear-gradient(0deg, rgba(161, 40, 50, 0.025), rgba(161, 40, 50, 0.025)), var(--surface);
 }
 
 .task.rest,
@@ -655,9 +655,9 @@ button {
   align-items: center;
   gap: 4px;
   padding: 2px 7px;
-  border: 1px solid rgba(47, 107, 87, 0.22);
+  border: 1px solid rgba(161, 40, 50, 0.22);
   border-radius: 5px;
-  background: rgba(47, 107, 87, 0.06);
+  background: rgba(161, 40, 50, 0.06);
   color: var(--brand-strong);
   font-size: 9px;
   font-weight: 750;
@@ -775,7 +775,7 @@ button {
 .btn-primary {
   background: var(--brand);
   color: #fff;
-  box-shadow: 0 6px 16px rgba(47, 107, 87, 0.2);
+  box-shadow: 0 6px 16px rgba(161, 40, 50, 0.2);
 }
 
 .btn-primary:hover:not([disabled]) {
@@ -886,9 +886,9 @@ button {
 }
 
 @keyframes pulse {
-  0% { box-shadow: 0 0 0 0 rgba(47, 107, 87, 0.4); }
-  70% { box-shadow: 0 0 0 7px rgba(47, 107, 87, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(47, 107, 87, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(161, 40, 50, 0.4); }
+  70% { box-shadow: 0 0 0 7px rgba(161, 40, 50, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(161, 40, 50, 0); }
 }
 
 @keyframes softPulse {

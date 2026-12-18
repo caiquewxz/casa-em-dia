@@ -2,7 +2,7 @@
   --push-line: var(--line, #e2dcd1);
   --push-ink: var(--ink, #2b2a26);
   --push-surface: var(--surface, #ffffff);
-  --push-brand: var(--brand-strong, #2f6b57);
+  --push-brand: var(--brand-strong, #7e1d26);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -35,7 +35,7 @@
 
 .push-btn.is-active {
   border-color: var(--push-brand);
-  background: var(--brand-soft, #e8f0eb);
+  background: var(--brand-soft, #f6e3e5);
   color: var(--push-brand);
 }
 

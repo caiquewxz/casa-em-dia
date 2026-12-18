@@ -1932,6 +1932,47 @@ function removeLock() {
   }
 }
 
+// Manutenção única: se o arquivo .complete-all-once existir em DATA_DIR,
+// conclui as tarefas que valem hoje e as tarefas únicas, e remove o arquivo.
+function completeAllTasksForToday() {
+  const completedAt = nowIso();
+  const { todayKey } = dayContext();
+  for (const task of db.tasks) {
+    if (task.recurrence) {
+      const occurrence = occurrenceFor(task, todayKey);
+      if (!occurrence || occurrence.state !== 'active') continue;
+      task.completions = Array.isArray(task.completions) ? task.completions : [];
+      for (const assignment of task.assignments) {
+        if (completionFor(task, occurrence.date, assignment.userId)) continue;
+        task.completions.push({
+          date: occurrence.date,
+          userId: assignment.userId,
+          completedAt,
+        });
+      }
+      continue;
+    }
+    for (const assignment of task.assignments) {
+      if (!assignment.completedAt) assignment.completedAt = completedAt;
+    }
+  }
+}
+
+function applyOneTimeMaintenance() {
+  const flag = path.join(DATA_DIR, '.complete-all-once');
+  if (!fs.existsSync(flag)) return;
+  completeAllTasksForToday();
+  try {
+    fs.unlinkSync(flag);
+  } catch (error) {
+    console.warn('[manutenção] Não foi possível remover o marcador:', error.message);
+  }
+  save();
+  console.log('  [manutenção] Tarefas de hoje concluídas.');
+}
+
+applyOneTimeMaintenance();
+
 server.listen(PORT, HOST, () => {
   writeLock();
   console.log('');

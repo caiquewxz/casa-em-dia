@@ -1,15 +1,15 @@
 /* Casa em Dia — tela de login */
 
 :root {
-  --bg: #f7f5f0;
+  --bg: #f8f3f2;
   --surface: #ffffff;
-  --surface-2: #fdfcf9;
-  --ink: #24221e;
-  --muted: #6f6a60;
-  --line: #e6e1d6;
-  --brand: #2f6b57;
-  --brand-dark: #245344;
-  --brand-strong: #24564a;
+  --surface-2: #fdfaf9;
+  --ink: #261f1f;
+  --muted: #776c6c;
+  --line: #eadfdb;
+  --brand: #a12832;
+  --brand-dark: #7e1d26;
+  --brand-strong: #7e1d26;
   --red-dark: #8f2a20;
   --red-soft: #fbe6e2;
   --font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
@@ -65,7 +65,7 @@ input {
 }
 
 ::selection {
-  background: rgba(47, 107, 87, 0.18);
+  background: rgba(161, 40, 50, 0.18);
 }
 
 .auth {
@@ -84,7 +84,7 @@ input {
   padding: clamp(34px, 6vw, 76px);
   overflow: hidden;
   color: #f6f3ea;
-  background: linear-gradient(158deg, #1f4a3e 0%, #2f6b57 52%, #3f7d66 100%);
+  background: linear-gradient(158deg, #4c141b 0%, #8a2330 52%, #a7333d 100%);
 }
 
 .auth-brand::before {
@@ -277,7 +277,7 @@ input {
   outline: none;
   border-color: var(--brand);
   background: #fff;
-  box-shadow: 0 0 0 3px rgba(47, 107, 87, 0.13);
+  box-shadow: 0 0 0 3px rgba(161, 40, 50, 0.13);
 }
 
 .form-error {
@@ -324,7 +324,7 @@ input {
 .btn-primary {
   background: var(--brand);
   color: #fff;
-  box-shadow: 0 6px 16px rgba(47, 107, 87, 0.22);
+  box-shadow: 0 6px 16px rgba(161, 40, 50, 0.22);
 }
 
 .btn-primary:hover:not([disabled]) {
