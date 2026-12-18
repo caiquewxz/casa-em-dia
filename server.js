@@ -1932,8 +1932,9 @@ function removeLock() {
   }
 }
 
-// Manutenção única: se o arquivo .complete-all-once existir em DATA_DIR,
-// conclui as tarefas que valem hoje e as tarefas únicas, e remove o arquivo.
+// Manutenções únicas: marcadores em DATA_DIR são processados no boot.
+// .complete-all-once conclui tarefas de hoje e únicas; .clear-missed-once
+// reinicia o histórico de não concluídas das tarefas fixas.
 function completeAllTasksForToday() {
   const completedAt = nowIso();
   const { todayKey } = dayContext();
@@ -1958,17 +1959,39 @@ function completeAllTasksForToday() {
   }
 }
 
-function applyOneTimeMaintenance() {
-  const flag = path.join(DATA_DIR, '.complete-all-once');
-  if (!fs.existsSync(flag)) return;
-  completeAllTasksForToday();
-  try {
-    fs.unlinkSync(flag);
-  } catch (error) {
-    console.warn('[manutenção] Não foi possível remover o marcador:', error.message);
+function clearMissedHistoryForToday() {
+  const { todayKey } = dayContext();
+  for (const task of db.tasks) {
+    if (!task.recurrence) continue;
+    if (missedOccurrencesFor(task, todayKey).length === 0) continue;
+    task.recurrence.startDate = todayKey;
   }
-  save();
-  console.log('  [manutenção] Tarefas de hoje concluídas.');
+}
+
+function applyOneTimeMaintenance() {
+  const completeFlag = path.join(DATA_DIR, '.complete-all-once');
+  if (fs.existsSync(completeFlag)) {
+    completeAllTasksForToday();
+    try {
+      fs.unlinkSync(completeFlag);
+    } catch (error) {
+      console.warn('[manutenção] Não foi possível remover o marcador:', error.message);
+    }
+    save();
+    console.log('  [manutenção] Tarefas de hoje concluídas.');
+  }
+
+  const clearFlag = path.join(DATA_DIR, '.clear-missed-once');
+  if (fs.existsSync(clearFlag)) {
+    clearMissedHistoryForToday();
+    try {
+      fs.unlinkSync(clearFlag);
+    } catch (error) {
+      console.warn('[manutenção] Não foi possível remover o marcador:', error.message);
+    }
+    save();
+    console.log('  [manutenção] Histórico de não concluídas limpo.');
+  }
 }
 
 applyOneTimeMaintenance();
