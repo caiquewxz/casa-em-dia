@@ -126,6 +126,7 @@ const emptyDb = () => ({
   users: [],
   sessions: [],
   tasks: [],
+  justifications: [],
   pushSubscriptions: [],
   notificationLog: {},
 });
@@ -220,6 +221,34 @@ function normalizeStoredTask(task) {
   };
 }
 
+function normalizeStoredJustifications(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const records = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const taskId = text(item.taskId);
+    const userId = text(item.userId);
+    const date = text(item.date);
+    const reason = text(item.reason).slice(0, 500);
+    if (!taskId || !userId || !reason) continue;
+    if (date !== 'once' && !isValidDateKey(date)) continue;
+    const key = `${taskId}:${userId}:${date}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    records.push({
+      id: item.id || uid(),
+      taskId,
+      userId,
+      date,
+      reason,
+      createdAt: item.createdAt || nowIso(),
+      updatedAt: item.updatedAt || item.createdAt || nowIso(),
+    });
+  }
+  return records;
+}
+
 function loadDb() {
   try {
     const raw = fs.readFileSync(DB_FILE, 'utf8');
@@ -230,6 +259,7 @@ function loadDb() {
       users: Array.isArray(parsed.users) ? parsed.users : [],
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks.map(normalizeStoredTask) : [],
+      justifications: normalizeStoredJustifications(parsed.justifications),
       pushSubscriptions: Array.isArray(parsed.pushSubscriptions)
         ? parsed.pushSubscriptions.filter(isStoredSubscription)
         : [],
@@ -511,7 +541,74 @@ function publicUserLite(user) {
   };
 }
 
-function taskView(task, todayKey = localDateKey()) {
+function findJustification(taskId, userId, dateKey) {
+  return (db.justifications || []).find(
+    (item) =>
+      item.taskId === taskId && item.userId === userId && item.date === dateKey,
+  );
+}
+
+function justificationEligibility(task, userId, dateKey) {
+  const assignment = (task.assignments || []).find((item) => item.userId === userId);
+  if (!assignment) {
+    return { ok: false, message: 'Essa tarefa não é sua.' };
+  }
+
+  const nowMs = Date.now();
+  if (!task.recurrence) {
+    if (dateKey && dateKey !== 'once') {
+      return { ok: false, message: 'Ocorrência inválida para esta tarefa.' };
+    }
+    const deadlineMs = Date.parse(task.deadline);
+    if (!Number.isFinite(deadlineMs)) {
+      return { ok: false, message: 'Esta tarefa ainda não tem prazo definido.' };
+    }
+    if (assignment.completedAt) {
+      const doneMs = Date.parse(assignment.completedAt);
+      if (doneMs > deadlineMs) {
+        return { ok: true, kind: 'late', deadline: task.deadline, date: 'once' };
+      }
+      return { ok: false, message: 'Esta tarefa foi concluída dentro do prazo.' };
+    }
+    if (nowMs >= deadlineMs) {
+      return { ok: true, kind: 'overdue', deadline: task.deadline, date: 'once' };
+    }
+    return { ok: false, message: 'Esta tarefa ainda está dentro do prazo.' };
+  }
+
+  if (!isValidDateKey(dateKey)) {
+    return { ok: false, message: 'Escolha a ocorrência que deseja justificar.' };
+  }
+
+  const todayKey = localDateKey();
+  if (dateKey === todayKey) {
+    const occurrence = occurrenceFor(task, todayKey);
+    if (!occurrence || occurrence.state !== 'active') {
+      return { ok: false, message: 'Esta tarefa fixa não está ativa hoje.' };
+    }
+    const deadlineMs = Date.parse(occurrence.deadline);
+    const completedAt = completionFor(task, todayKey, userId);
+    if (completedAt) {
+      if (Date.parse(completedAt) > deadlineMs) {
+        return { ok: true, kind: 'late', deadline: occurrence.deadline, date: dateKey };
+      }
+      return { ok: false, message: 'Esta tarefa foi concluída dentro do prazo.' };
+    }
+    if (nowMs >= deadlineMs) {
+      return { ok: true, kind: 'overdue', deadline: occurrence.deadline, date: dateKey };
+    }
+    return { ok: false, message: 'Esta tarefa ainda está dentro do prazo.' };
+  }
+
+  const missed = missedOccurrencesFor(task, todayKey).find((entry) => entry.date === dateKey);
+  if (missed && (missed.userIds || []).includes(userId)) {
+    return { ok: true, kind: 'missed', deadline: missed.deadline, date: dateKey };
+  }
+
+  return { ok: false, message: 'Esta ocorrência não está disponível para justificativa.' };
+}
+
+function taskView(task, todayKey = localDateKey(), viewer = null) {
   const fallback = {
     state: task.recurrence ? 'upcoming' : 'active',
     date: null,
@@ -549,6 +646,30 @@ function taskView(task, todayKey = localDateKey()) {
         completedAt,
       };
     }),
+    justifications:
+      viewer && Array.isArray(db.justifications)
+        ? db.justifications
+            .filter(
+              (item) =>
+                item.taskId === task.id &&
+                (viewer.role === 'admin' || item.userId === viewer.id),
+            )
+            .sort(
+              (a, b) =>
+                String(b.date).localeCompare(String(a.date)) ||
+                String(b.updatedAt).localeCompare(String(a.updatedAt)),
+            )
+            .map((item) => ({
+              id: item.id,
+              taskId: item.taskId,
+              userId: item.userId,
+              userName: userName(item.userId),
+              date: item.date,
+              reason: item.reason,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+            }))
+        : [],
   };
 }
 
@@ -1214,7 +1335,7 @@ route('GET', '/api/state', ({ res, user }) => {
     nextResetAt,
     me: publicUser(user),
     users: db.users.map((item) => (isAdmin ? publicUser(item) : publicUserLite(item))),
-    tasks: visibleTasks.map((task) => taskView(task, todayKey)),
+    tasks: visibleTasks.map((task) => taskView(task, todayKey, user)),
   });
 });
 
@@ -1349,7 +1470,7 @@ route('POST', '/api/tasks', ({ res, body, user }) => {
     serverNow: nowIso(),
     serverDay: todayKey,
     nextResetAt,
-    task: taskView(task, todayKey),
+    task: taskView(task, todayKey, user),
   });
 });
 
@@ -1380,11 +1501,15 @@ route('PATCH', '/api/tasks/:id', ({ res, params, body, user }) => {
       const validIds = new Set(requested);
       task.completions = (task.completions || []).filter((entry) => validIds.has(entry.userId));
     }
+    db.justifications = (db.justifications || []).filter(
+      (item) => item.taskId !== task.id || requested.includes(item.userId),
+    );
   }
 
   const changingType = body.recurring !== undefined && wantsRecurring !== wasRecurring;
 
   if (changingType) {
+    db.justifications = (db.justifications || []).filter((item) => item.taskId !== task.id);
     if (wantsRecurring) {
       const recurrence = validateRecurrenceInput(body);
       const startDate = startDateFor(recurrence);
@@ -1449,7 +1574,7 @@ route('PATCH', '/api/tasks/:id', ({ res, params, body, user }) => {
     serverNow: nowIso(),
     serverDay: todayKey,
     nextResetAt,
-    task: taskView(task, todayKey),
+    task: taskView(task, todayKey, user),
   });
 });
 
@@ -1458,6 +1583,7 @@ route('DELETE', '/api/tasks/:id', ({ res, params, user }) => {
   const exists = db.tasks.some((task) => task.id === params.id);
   if (!exists) fail(404, 'Tarefa não encontrada.');
   db.tasks = db.tasks.filter((task) => task.id !== params.id);
+  db.justifications = (db.justifications || []).filter((item) => item.taskId !== params.id);
   save();
   broadcast();
   sendJson(res, 200, { ok: true, serverNow: nowIso() });
@@ -1503,7 +1629,7 @@ route('POST', '/api/tasks/:id/assignments/:userId/complete', ({ res, params, use
     serverNow: nowIso(),
     serverDay: todayKey,
     nextResetAt,
-    task: taskView(task, todayKey),
+    task: taskView(task, todayKey, user),
   });
 });
 
@@ -1542,7 +1668,59 @@ route('POST', '/api/tasks/:id/assignments/:userId/reopen', ({ res, params, user 
     serverNow: nowIso(),
     serverDay: todayKey,
     nextResetAt,
-    task: taskView(task, todayKey),
+    task: taskView(task, todayKey, user),
+  });
+});
+
+route('POST', '/api/justifications', ({ res, body, user }) => {
+  requireUser(user);
+  const taskId = text(body.taskId);
+  const task = db.tasks.find((item) => item.id === taskId);
+  if (!task) fail(404, 'Tarefa não encontrada.');
+
+  const assignment = (task.assignments || []).find((item) => item.userId === user.id);
+  if (!assignment) fail(403, 'Você só pode justificar as tarefas designadas a você.');
+
+  const dateKey = task.recurrence ? text(body.date) : 'once';
+  const reason = text(body.reason);
+  if (reason.length < 3) {
+    fail(400, 'Escreva uma justificativa com pelo menos 3 caracteres.');
+  }
+  if (reason.length > 500) {
+    fail(400, 'A justificativa pode ter no máximo 500 caracteres.');
+  }
+
+  const eligibility = justificationEligibility(task, user.id, dateKey);
+  if (!eligibility.ok) fail(409, eligibility.message);
+
+  const now = nowIso();
+  let record = findJustification(task.id, user.id, dateKey);
+  if (record) {
+    record.reason = reason;
+    record.updatedAt = now;
+  } else {
+    if (!Array.isArray(db.justifications)) db.justifications = [];
+    record = {
+      id: uid(),
+      taskId: task.id,
+      userId: user.id,
+      date: dateKey,
+      reason,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.justifications.push(record);
+  }
+
+  save();
+  broadcast();
+  const { todayKey, nextResetAt } = dayContext();
+  sendJson(res, 200, {
+    serverNow: nowIso(),
+    serverDay: todayKey,
+    nextResetAt,
+    justification: record,
+    task: taskView(task, todayKey, user),
   });
 });
 
@@ -1600,7 +1778,15 @@ route('DELETE', '/api/users/:id', ({ res, params, user }) => {
       task.completions = (task.completions || []).filter((entry) => entry.userId !== target.id);
     }
   }
+  const removedTaskIds = new Set(
+    db.tasks
+      .filter((task) => task.assignments.length === 0)
+      .map((task) => task.id),
+  );
   db.tasks = db.tasks.filter((task) => task.assignments.length > 0);
+  db.justifications = (db.justifications || []).filter(
+    (item) => item.userId !== target.id && !removedTaskIds.has(item.taskId),
+  );
 
   save();
   broadcast();

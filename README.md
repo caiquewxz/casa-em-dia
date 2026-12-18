@@ -283,6 +283,23 @@ As ocorrências que fecharam o dia sem conclusão ficam reunidas em uma aba sepa
 - **Conclusões atrasadas não entram nessa aba**: elas são “atrasadas”, não “não concluídas”.
 - A aba é um histórico; concluir a tarefa hoje não apaga a ocorrência que ficou em aberto ontem.
 
+### Justificativas
+
+Quem tem uma tarefa pendente fora do prazo ou uma ocorrência que fechou o dia sem conclusão pode explicar o motivo:
+
+- **Tarefa única atrasada** (ainda em aberto) ou **concluída com atraso**.
+- **Tarefa fixa de hoje** atrasada (em aberto) ou concluída com atraso.
+- **Ocorrências passadas não concluídas** dos últimos 30 dias, uma por data.
+
+No painel do usuário, o cartão ou a ocorrência ganha o botão **Justificar atraso** / **Justificar**. A justificativa é um texto de 3 a 500 caracteres, pode ser editada depois e fica visível só para a própria pessoa e para os administradores.
+
+- **Categoria Justificadas:** no painel do usuário, o filtro **Justificadas** e o cartão de contador reúnem tarefas atrasadas justificadas e ocorrências não concluídas justificadas. Uma ocorrência justificada sai de **Não concluídas**.
+- **No painel do administrador**, a nova aba **Justificativas** no menu lateral lista todas as justificativas com pessoa, tarefa, data, tipo (**Atrasada**, **Concluída com atraso** ou **Não concluída**) e o texto. O contador próprio mostra quantas existem.
+- A aba **Não concluídas** passa a mostrar apenas quem ainda não justificou; quem justificou aparece na aba **Justificativas**.
+- Os cartões de tarefa atrasada mostram o selo **Justificada** e o texto; o filtro **Justificadas** do painel administrativo reúne essas tarefas.
+- Justificar **não conclui** a tarefa: ela continua atrasada e precisa ser concluída. Cada pessoa justifica a própria parte; uma pessoa não consegue justificar a tarefa de outra.
+- Tarefas fixas em folga ou que ainda não começaram não têm ocorrência para justificar.
+
 ---
 
 ## Dados, backup e senha perdida
@@ -322,6 +339,7 @@ casa-em-dia/
 │  ├─ favicon.svg
 │  ├─ push.css               # botão e aviso de notificações
 │  ├─ push.js                # ativação/desativação no navegador
+│  ├─ justify.css            # justificativas e nova categoria (admin e usuário)
 │  ├─ sw.js                  # service worker que mostra as notificações
 │  ├─ manifest.webmanifest   # instalação como app (PWA)
 │  ├─ icon-192.png
@@ -374,6 +392,7 @@ Todas as rotas de escrita exigem o cabeçalho `X-Requested-With: casa-em-dia` e 
 | DELETE | `/api/tasks/:id` | admin |
 | POST | `/api/tasks/:id/assignments/:userId/complete` | dono da tarefa ou admin |
 | POST | `/api/tasks/:id/assignments/:userId/reopen` | dono da tarefa ou admin |
+| POST | `/api/justifications` | dono da tarefa (a própria justificativa) |
 | PATCH | `/api/users/:id` | admin |
 | DELETE | `/api/users/:id` | admin |
 
@@ -404,6 +423,22 @@ O `GET /api/state` devolve `serverDay` e `nextResetAt` (a próxima meia-noite lo
 - `previousOccurrence`: a última ocorrência antes de hoje, com o status de cada pessoa (`done`, `late` ou `missed`).
 - `missedOccurrences`: as ocorrências dos últimos 30 dias que fecharam sem conclusão, com `date`, `deadline` e os `userIds` que não concluíram.
 - `recurrence`: horário, dias excluídos, datas excluídas e a data de início.
+
+### Justificativas na API
+
+Envie a justificativa da própria parte em uma tarefa atrasada ou não concluída:
+
+```json
+{
+  "taskId": "id-da-tarefa",
+  "date": "2026-12-17",
+  "reason": "Precisei sair mais cedo por causa do trabalho."
+}
+```
+
+- Em tarefa única, `date` é `"once"`.
+- Em tarefa fixa, `date` é a data da ocorrência (`YYYY-MM-DD`), seja a de hoje atrasada ou uma data passada não concluída.
+- O mesmo par tarefa/pessoa/data atualiza a justificativa existente em vez de criar outra.
 
 ### Notificações na API
 
@@ -473,6 +508,7 @@ O teste cobre:
 - isolamento das tarefas por pessoa;
 - conclusão no prazo, conclusão alheia bloqueada e reabertura;
 - prazo vencido e conclusão com atraso;
+- justificativas: tarefa atrasada, tarefa concluída com atraso, bloqueio dentro do prazo, bloqueio para quem não é responsável, edição sem duplicar, texto vazio recusado e visibilidade por pessoa;
 - tarefas fixas: criação, prazo diário, conclusão, reabertura, atraso, dia excluído, data específica, tarefa que começa amanhã, recusa de todos os dias excluídos, horário inválido e data inválida;
 - histórico de ocorrências não concluídas: dias fechados sem conclusão, exclusão de conclusões atrasadas e janela de 30 dias;
 - remoção de pessoa e limpeza das designações;

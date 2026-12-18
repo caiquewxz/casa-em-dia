@@ -1,0 +1,316 @@
+/* Casa em Dia — justificativas de atraso e de tarefas não concluídas */
+
+.pill.justified {
+  background: var(--blue-soft, #e8ecf7);
+  color: var(--blue, #44598f);
+}
+
+.justify-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong, #d9ccc7);
+  border-radius: 9px;
+  background: var(--surface, #fff);
+  color: var(--ink-soft, #3d3232);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.justify-trigger:hover {
+  border-color: var(--blue, #44598f);
+  background: var(--blue-soft, #e8ecf7);
+  color: var(--blue, #44598f);
+}
+
+.justify-trigger svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.justify-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #eadfdb);
+  border-left: 3px solid var(--blue, #44598f);
+  border-radius: 10px;
+  background: var(--blue-soft, #e8ecf7);
+  border-color: color-mix(in srgb, var(--blue, #44598f) 24%, var(--line, #eadfdb));
+  background: color-mix(in srgb, var(--blue-soft, #e8ecf7) 42%, var(--surface, #fff));
+}
+
+.missed-card .justify-box {
+  margin-top: 5px;
+}
+
+.justify-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.justify-box-label {
+  color: var(--blue, #44598f);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.justify-box-meta {
+  color: var(--muted-2, #998d8d);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.justify-reason {
+  margin: 0;
+  color: var(--ink-soft, #3d3232);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.justify-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue, #44598f);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.justify-link:hover {
+  color: var(--brand, #a12832);
+}
+
+.missed-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.missed-card .missed-actions {
+  justify-content: flex-start;
+}
+
+.missed-row .missed-actions {
+  justify-content: flex-end;
+}
+
+/* ── Caixa de diálogo ─────────────────────────────────────── */
+.justify-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(24, 12, 12, 0.52);
+  backdrop-filter: blur(3px);
+}
+
+.justify-modal {
+  width: min(540px, 100%);
+  max-height: min(88vh, 660px);
+  overflow: auto;
+  border: 1px solid var(--line, #eadfdb);
+  border-radius: 20px;
+  background: var(--surface, #fff);
+  color: var(--ink, #241d1d);
+  box-shadow: 0 30px 80px rgba(18, 10, 10, 0.34);
+}
+
+.justify-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px 0;
+}
+
+.justify-modal-head .eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--brand, #a12832);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.justify-modal-head h2 {
+  margin: 0;
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.justify-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted, #766b6b);
+  cursor: pointer;
+  flex: none;
+}
+
+.justify-close:hover {
+  background: var(--surface-2, #fcf9f8);
+  color: var(--ink, #241d1d);
+}
+
+.justify-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.justify-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 15px 22px 22px;
+}
+
+.justify-context {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #eadfdb);
+  border-radius: 10px;
+  background: var(--surface-2, #fbfaf6);
+  color: var(--ink-soft, #3d3232);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.justify-context strong {
+  display: block;
+  color: var(--ink, #241d1d);
+  font-size: 14px;
+}
+
+.justify-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.justify-field > span {
+  color: var(--ink-soft, #3d3232);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.justify-field textarea {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+  padding: 11px 12px;
+  border: 1px solid var(--line-strong, #d9ccc7);
+  border-radius: 11px;
+  background: var(--surface, #fff);
+  color: var(--ink, #241d1d);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.justify-field textarea:focus {
+  outline: none;
+  border-color: var(--brand, #a12832);
+  box-shadow: 0 0 0 3px rgba(161, 40, 50, 0.13);
+}
+
+.justify-hint {
+  margin: -4px 0 0;
+  color: var(--muted, #766b6b);
+  font-size: 11.5px;
+}
+
+.justify-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.justify-cancel,
+.justify-save {
+  padding: 10px 15px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.justify-cancel {
+  border: 1px solid var(--line-strong, #d9ccc7);
+  background: transparent;
+  color: var(--ink-soft, #3d3232);
+}
+
+.justify-cancel:hover {
+  border-color: var(--ink-soft, #3d3232);
+}
+
+.justify-save {
+  border: 1px solid transparent;
+  background: var(--brand, #a12832);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(161, 40, 50, 0.2);
+}
+
+.justify-save:hover:not([disabled]) {
+  background: var(--brand-dark, #7e1d26);
+}
+
+.justify-save[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+body.justify-open {
+  overflow: hidden;
+}
+
+@media (max-width: 520px) {
+  .justify-modal-backdrop {
+    padding: 10px;
+  }
+
+  .justify-modal-head {
+    padding: 17px 17px 0;
+  }
+
+  .justify-form {
+    padding: 13px 17px 17px;
+  }
+
+  .justify-modal-foot > button {
+    flex: 1 1 auto;
+  }
+}

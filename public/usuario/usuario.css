@@ -23,6 +23,9 @@
   --red-dark: #8e2b20;
   --red-soft: #fbe6e2;
 
+  --blue: #44598f;
+  --blue-soft: #e8ecf7;
+
   --font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
     "Helvetica Neue", Arial, sans-serif;
   --font-display: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
@@ -317,7 +320,7 @@ button {
 /* ── Estatísticas ────────────────────────────────────────── */
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 11px;
   margin-bottom: 30px;
 }
@@ -374,6 +377,7 @@ button {
 
 .stat.c-red .stat-icon { background: var(--red-soft); color: var(--red); }
 .stat.c-amber .stat-icon { background: var(--gold-soft); color: var(--gold-dark); }
+.stat.c-blue .stat-icon { background: var(--blue-soft); color: var(--blue); }
 .stat.c-green .stat-icon { background: var(--brand-soft); color: var(--brand-strong); }
 
 /* ── Quadro de tarefas ───────────────────────────────────── */

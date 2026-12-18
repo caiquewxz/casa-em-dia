@@ -12,6 +12,7 @@ const state = {
   filter: 'todas',
   search: '',
   modal: null,
+  justify: null,
   offset: 0,
   serverDay: null,
   nextResetAt: null,
@@ -152,6 +153,7 @@ const icons = {
   users: svg('<circle cx="9" cy="8.4" r="3.2"/><path d="M3.6 19.3c.5-3 2.7-4.9 5.4-4.9s4.9 1.9 5.4 4.9"/><path d="M15.6 6.1a3 3 0 0 1 0 5.9"/><path d="M16.9 14.6c2 .5 3.4 2.2 3.8 4.6"/>'),
   repeat: svg('<path d="M17.6 4.8v4.2h-4.2"/><path d="M6.4 19.2v-4.2h4.2"/><path d="M17.2 9.1A6.7 6.7 0 0 0 5.8 6.4L4.7 7.5"/><path d="M6.8 14.9a6.7 6.7 0 0 0 11.4 2.7l1.1-1.1"/>'),
   missed: svg('<circle cx="12" cy="12" r="8.2"/><path d="m9 9 6 6"/><path d="m15 9-6 6"/>'),
+  note: svg('<path d="M6.3 4.7h9.2l3.2 3.2v11.4H6.3V4.7Z"/><path d="M15.2 4.7v3.5h3.5"/><path d="M9 11.4h6M9 15h4.4"/>'),
   search: svg('<circle cx="11" cy="11" r="6.2"/><path d="m19 19-4.2-4.2"/>'),
 };
 
@@ -262,6 +264,11 @@ function statusSignature() {
     for (const assignment of task.assignments) {
       parts.push(`${task.id}:${assignment.userId}:${assignmentStatus(task, assignment)}`);
     }
+    parts.push(
+      `${task.id}:just:${(task.justifications || [])
+        .map((item) => `${item.userId}:${item.date}:${item.updatedAt || ''}`)
+        .join(',')}`,
+    );
   }
   return parts.join('|');
 }
@@ -315,13 +322,47 @@ function assignmentStatus(task, assignment) {
   return deadline <= now() ? 'overdue' : 'pending';
 }
 
+function justificationFor(task, date, userId) {
+  return (
+    (task.justifications || []).find(
+      (item) => item.userId === userId && item.date === date,
+    ) || null
+  );
+}
+
+function currentJustifyDate(task) {
+  if (!task.recurrence) return 'once';
+  return task.occurrence && task.occurrence.date ? task.occurrence.date : null;
+}
+
+function currentJustificationsForTask(task) {
+  if (!isActiveTask(task)) return [];
+  const date = currentJustifyDate(task);
+  if (!date) return [];
+  return (task.justifications || []).filter((item) => {
+    if (item.date !== date) return false;
+    const assignment = task.assignments.find((entry) => entry.userId === item.userId);
+    if (!assignment) return false;
+    const status = assignmentStatus(task, assignment);
+    return status === 'overdue' || status === 'late-done';
+  });
+}
+
+function currentJustificationFor(task, userId) {
+  const date = currentJustifyDate(task);
+  if (!date) return null;
+  return justificationFor(task, date, userId);
+}
+
 function taskSummary(task) {
   const summary = {
     total: task.assignments.length,
     pending: 0,
     overdue: 0,
+    overdueUnjustified: 0,
     done: 0,
     lateDone: 0,
+    justified: 0,
     active: isActiveTask(task),
   };
   if (!summary.active) return summary;
@@ -329,10 +370,15 @@ function taskSummary(task) {
   for (const assignment of task.assignments) {
     const status = assignmentStatus(task, assignment);
     if (status === 'pending') summary.pending += 1;
-    else if (status === 'overdue') summary.overdue += 1;
-    else if (status === 'done') summary.done += 1;
+    else if (status === 'overdue') {
+      summary.overdue += 1;
+      if (!currentJustificationFor(task, assignment.userId)) {
+        summary.overdueUnjustified += 1;
+      }
+    } else if (status === 'done') summary.done += 1;
     else summary.lateDone += 1;
   }
+  summary.justified = currentJustificationsForTask(task).length;
   return summary;
 }
 
@@ -366,7 +412,8 @@ function matchesFilter(task) {
   if (!isActiveTask(task)) return false;
   const summary = taskSummary(task);
   if (state.filter === 'pendentes') return summary.pending > 0 || summary.overdue > 0;
-  if (state.filter === 'atrasadas') return summary.overdue > 0;
+  if (state.filter === 'atrasadas') return summary.overdueUnjustified > 0;
+  if (state.filter === 'justificadas') return summary.justified > 0;
   if (state.filter === 'concluidas') {
     return summary.total > 0 && summary.pending === 0 && summary.overdue === 0;
   }
@@ -382,12 +429,19 @@ function matchesSearch(task) {
 }
 
 function filterCounts() {
-  const counts = { todas: state.tasks.length, pendentes: 0, atrasadas: 0, concluidas: 0 };
+  const counts = {
+    todas: state.tasks.length,
+    pendentes: 0,
+    atrasadas: 0,
+    justificadas: 0,
+    concluidas: 0,
+  };
   for (const task of state.tasks) {
     if (!isActiveTask(task)) continue;
     const summary = taskSummary(task);
     if (summary.pending > 0 || summary.overdue > 0) counts.pendentes += 1;
-    if (summary.overdue > 0) counts.atrasadas += 1;
+    if (summary.overdueUnjustified > 0) counts.atrasadas += 1;
+    if (summary.justified > 0) counts.justificadas += 1;
     if (summary.total > 0 && summary.pending === 0 && summary.overdue === 0) counts.concluidas += 1;
   }
   return counts;
@@ -399,9 +453,18 @@ function missedRecords() {
     if (!task.recurring || !Array.isArray(task.missedOccurrences)) continue;
     const names = new Map(task.assignments.map((assignment) => [assignment.userId, assignment.name]));
     for (const entry of task.missedOccurrences) {
-      const missed = (entry.userIds || []).map((userId) => names.get(userId)).filter(Boolean);
+      const userIds = entry.userIds || [];
+      const missedIds = userIds.filter(
+        (userId) => !justificationFor(task, entry.date, userId),
+      );
+      if (missedIds.length === 0) continue;
+      const missed = missedIds.map((userId) => names.get(userId)).filter(Boolean);
       if (missed.length === 0) continue;
-      records.push({ task, entry, missed });
+      const justified = userIds
+        .filter((userId) => justificationFor(task, entry.date, userId))
+        .map((userId) => names.get(userId))
+        .filter(Boolean);
+      records.push({ task, entry, missed, justified });
     }
   }
 
@@ -409,6 +472,80 @@ function missedRecords() {
     (a, b) =>
       b.entry.date.localeCompare(a.entry.date) ||
       a.task.title.localeCompare(b.task.title, 'pt-BR'),
+  );
+}
+
+function justificationRecords() {
+  const records = [];
+  for (const task of state.tasks) {
+    for (const item of task.justifications || []) {
+      const assignment = task.assignments.find((entry) => entry.userId === item.userId);
+      if (!assignment) continue;
+      let kind = 'past';
+      let label = 'Justificativa';
+      let tone = 'open';
+      let deadline = null;
+      let dateLabel = formatDateKey(item.date);
+      let timeLabel = '';
+
+      if (!task.recurrence) {
+        deadline = task.deadline;
+        dateLabel = formatDateKey(dateKey(Date.parse(task.deadline)));
+        timeLabel = timeFormatter.format(new Date(task.deadline));
+        const status = assignmentStatus(task, assignment);
+        if (status === 'late-done') {
+          kind = 'late';
+          label = 'Concluída com atraso';
+          tone = 'amber';
+        } else if (status === 'overdue') {
+          kind = 'overdue';
+          label = 'Atrasada';
+          tone = 'late';
+        } else if (status === 'done') {
+          kind = 'done';
+          label = 'Concluída no prazo';
+          tone = 'done';
+        } else {
+          label = 'Em aberto';
+        }
+      } else if (isActiveTask(task) && task.occurrence && task.occurrence.date === item.date) {
+        deadline = task.occurrence.deadline;
+        timeLabel = deadline ? timeFormatter.format(new Date(deadline)) : '';
+        const status = assignmentStatus(task, assignment);
+        if (status === 'late-done') {
+          kind = 'late';
+          label = 'Concluída com atraso';
+          tone = 'amber';
+        } else if (status === 'overdue') {
+          kind = 'overdue';
+          label = 'Atrasada';
+          tone = 'late';
+        } else if (status === 'done') {
+          kind = 'done';
+          label = 'Concluída no prazo';
+          tone = 'done';
+        } else {
+          label = 'Em aberto';
+        }
+      } else {
+        const missed = (task.missedOccurrences || []).find((entry) => entry.date === item.date);
+        if (missed) {
+          kind = 'missed';
+          label = 'Não concluída';
+          tone = 'missed';
+          deadline = missed.deadline;
+          timeLabel = timeFormatter.format(new Date(deadline));
+        }
+      }
+
+      records.push({ task, item, assignment, kind, label, tone, deadline, dateLabel, timeLabel });
+    }
+  }
+
+  return records.sort(
+    (a, b) =>
+      String(b.item.updatedAt || '').localeCompare(String(a.item.updatedAt || '')) ||
+      String(b.item.date || '').localeCompare(String(a.item.date || '')),
   );
 }
 
@@ -431,7 +568,14 @@ function adminStats() {
     }
   }
 
-  return { active, overdue, missed: missedCount(), doneToday, people: state.users.length };
+  return {
+    active,
+    overdue,
+    missed: missedCount(),
+    justified: justificationRecords().length,
+    doneToday,
+    people: state.users.length,
+  };
 }
 
 /* ── Renderização ────────────────────────────────────────── */
@@ -445,6 +589,7 @@ function paintChrome() {
   $('[data-count-tasks]').textContent = String(state.tasks.length);
   $('[data-count-users]').textContent = String(state.users.length);
   $('[data-count-missed]').textContent = String(missedCount());
+  $('[data-count-justified]').textContent = String(justificationRecords().length);
 
   for (const button of $$('.nav-link')) {
     button.classList.toggle('is-active', button.dataset.view === state.view);
@@ -455,6 +600,10 @@ function paintChrome() {
     'nao-concluidas': [
       'Tarefas não concluídas',
       'Ocorrências de tarefas fixas que fecharam o dia sem conclusão nos últimos 30 dias.',
+    ],
+    justificativas: [
+      'Justificativas',
+      'Explicações enviadas para tarefas atrasadas ou que fecharam o dia sem conclusão.',
     ],
     equipe: ['Equipe da casa', 'Quem participa das tarefas e como está o ritmo de cada um.'],
   };
@@ -471,8 +620,10 @@ function render() {
   paintChrome();
   if (state.view === 'equipe') $('#view').innerHTML = teamView();
   else if (state.view === 'nao-concluidas') $('#view').innerHTML = missedView();
+  else if (state.view === 'justificativas') $('#view').innerHTML = justificationsView();
   else $('#view').innerHTML = tasksView();
   renderModal();
+  renderJustifyModal();
   lastSignature = statusSignature();
 }
 
@@ -506,6 +657,7 @@ function tasksView() {
     { icon: icons.list, value: stats.active, label: 'tarefas ativas', tone: '' },
     { icon: icons.alert, value: stats.overdue, label: 'tarefas em atraso', tone: 'c-red' },
     { icon: icons.missed, value: stats.missed, label: 'não concluídas', tone: 'c-amber' },
+    { icon: icons.note, value: stats.justified, label: 'justificativas', tone: 'c-blue' },
     { icon: icons.check, value: stats.doneToday, label: 'conclusões hoje', tone: 'c-green' },
     { icon: icons.users, value: stats.people, label: 'pessoas na casa', tone: 'c-blue' },
   ];
@@ -524,13 +676,14 @@ function tasksView() {
 
 function missedView() {
   const records = missedRecords();
+  const justifiedTotal = justificationRecords().length;
 
   if (records.length === 0) {
     return `
       <div class="empty">
         <div class="empty-icon">${icons.check}</div>
         <h3>Nenhuma ocorrência não concluída</h3>
-        <p>Nos últimos 30 dias, todas as tarefas fixas foram concluídas no prazo ou marcadas como atrasadas.</p>
+        <p>Nos últimos 30 dias, todas as tarefas fixas foram concluídas, marcadas como atrasadas ou justificadas.</p>
         <button class="btn btn-primary" type="button" data-action="view" data-view="tarefas">${icons.list} Ver tarefas</button>
       </div>`;
   }
@@ -540,7 +693,7 @@ function missedView() {
       <span class="missed-total">${records.length}</span>
       <span class="missed-summary-copy">
         <strong>${records.length === 1 ? 'ocorrência não concluída' : 'ocorrências não concluídas'}</strong>
-        <small>nos últimos 30 dias</small>
+        <small>nos últimos 30 dias${justifiedTotal ? ` · ${justifiedTotal} ${justifiedTotal === 1 ? 'justificativa' : 'justificativas'} em Justificativas` : ''}</small>
       </span>
       <button class="btn btn-ghost btn-sm" type="button" data-action="view" data-view="tarefas">${icons.list} Ver tarefas</button>
     </div>
@@ -548,9 +701,21 @@ function missedView() {
 }
 
 function missedRow(record) {
-  const { task, entry, missed } = record;
+  const { task, entry, missed, justified } = record;
   const deadlineTime = timeFormatter.format(new Date(entry.deadline));
   const people = missed.join(', ');
+  const ownMissed =
+    (entry.userIds || []).includes(state.me.id) &&
+    !justificationFor(task, entry.date, state.me.id);
+  const openButton = `<button class="btn btn-ghost btn-sm" type="button" data-action="open-missed-task" data-task="${task.id}">
+        ${icons.list} Abrir tarefa
+      </button>`;
+  const justifyButton = ownMissed
+    ? `<button class="justify-trigger" type="button" data-action="open-justify" data-task="${task.id}" data-date="${entry.date}">Justificar</button>`
+    : '';
+  const justifiedNote = justified.length
+    ? ` · ${esc(justified.join(', '))} ${justified.length === 1 ? 'justificou' : 'justificaram'}`
+    : '';
 
   return `
     <article class="missed-row">
@@ -563,11 +728,72 @@ function missedRow(record) {
           <h3>${esc(task.title)}</h3>
           ${recurrenceBadge(task)}
         </div>
-        <p class="missed-note">Não concluída por <strong>${esc(people)}</strong> · prazo era ${deadlineTime}</p>
+        <p class="missed-note">Não concluída por <strong>${esc(people)}</strong> · prazo era ${deadlineTime}${justifiedNote}</p>
       </div>
-      <button class="btn btn-ghost btn-sm" type="button" data-action="open-missed-task" data-task="${task.id}">
-        ${icons.list} Abrir tarefa
-      </button>
+      <div class="missed-actions">
+        ${justifyButton}
+        ${openButton}
+      </div>
+    </article>`;
+}
+
+function justificationsView() {
+  const records = justificationRecords();
+  if (records.length === 0) {
+    return `
+      <div class="empty">
+        <div class="empty-icon">${icons.note}</div>
+        <h3>Nenhuma justificativa</h3>
+        <p>Quando alguém justificar uma tarefa atrasada ou não concluída, a explicação aparece aqui.</p>
+        <button class="btn btn-primary" type="button" data-action="view" data-view="tarefas">${icons.list} Ver tarefas</button>
+      </div>`;
+  }
+
+  return `
+    <div class="missed-summary">
+      <span class="missed-total">${records.length}</span>
+      <span class="missed-summary-copy">
+        <strong>${records.length === 1 ? 'justificativa registrada' : 'justificativas registradas'}</strong>
+        <small>tarefas atrasadas e não concluídas</small>
+      </span>
+      <button class="btn btn-ghost btn-sm" type="button" data-action="view" data-view="nao-concluidas">${icons.missed} Não concluídas</button>
+    </div>
+    <div class="missed-list">${records.map((record) => justificationRow(record)).join('')}</div>`;
+}
+
+function justificationRow(record) {
+  const { task, item, assignment, label, tone, dateLabel, timeLabel } = record;
+  const own = item.userId === state.me.id;
+  const editButton = own
+    ? `<button class="justify-trigger" type="button" data-action="open-justify" data-task="${task.id}" data-date="${item.date}">Editar justificativa</button>`
+    : '';
+  const sentAt = item.updatedAt
+    ? `Atualizada em ${formatDeadline(item.updatedAt)}`
+    : '';
+
+  return `
+    <article class="missed-row justified-row">
+      <div class="missed-date">
+        <strong>${esc(dateLabel)}</strong>
+        <span>${esc(timeLabel || '—')}</span>
+      </div>
+      <div class="missed-main">
+        <div class="missed-title">
+          <h3>${esc(task.title)}</h3>
+          ${recurrenceBadge(task)}
+          <span class="pill ${tone}">${esc(label)}</span>
+        </div>
+        <p class="missed-note">Justificativa de <strong>${esc(assignment.name)}</strong>${sentAt ? ` · ${sentAt}` : ''}</p>
+        <div class="justify-box">
+          <p class="justify-reason">${esc(item.reason)}</p>
+        </div>
+      </div>
+      <div class="missed-actions">
+        ${editButton}
+        <button class="btn btn-ghost btn-sm" type="button" data-action="open-missed-task" data-task="${task.id}">
+          ${icons.list} Abrir tarefa
+        </button>
+      </div>
     </article>`;
 }
 
@@ -577,6 +803,7 @@ function filterChips() {
     ['todas', 'Todas'],
     ['pendentes', 'Pendentes'],
     ['atrasadas', 'Atrasadas'],
+    ['justificadas', 'Justificadas'],
     ['concluidas', 'Concluídas'],
   ];
 
@@ -703,6 +930,25 @@ function taskCard(task) {
     ? `<p class="task-desc">${esc(task.description)}</p>`
     : '';
 
+  const currentJustifications = currentJustificationsForTask(task);
+  const justifyPill = currentJustifications.length
+    ? '<span class="pill justified">Justificada</span>'
+    : '';
+  const justificationsBox = currentJustifications.length
+    ? `<div class="justify-box">
+        <div class="justify-box-head">
+          <span class="justify-box-label">${currentJustifications.length === 1 ? 'Justificativa' : 'Justificativas'}</span>
+          <span class="justify-box-meta">${currentJustifications.length} ${currentJustifications.length === 1 ? 'registro' : 'registros'}</span>
+        </div>
+        ${currentJustifications
+          .map(
+            (item) =>
+              `<p class="justify-reason"><strong>${esc(item.userName || 'Pessoa')}:</strong> ${esc(item.reason)}</p>`,
+          )
+          .join('')}
+      </div>`
+    : '';
+
   return `
     <article class="task-card ${cardClass}">
       <div class="task-main">
@@ -710,6 +956,7 @@ function taskCard(task) {
           <h3>${esc(task.title)}</h3>
           ${recurrenceBadge(task)}
           ${pill}
+          ${justifyPill}
         </div>
         ${description}
         <div class="task-meta">
@@ -719,6 +966,7 @@ function taskCard(task) {
           <span class="meta-dot">·</span>
           <span class="meta-item">${task.assignments.length} ${task.assignments.length === 1 ? 'responsável' : 'responsáveis'}</span>
         </div>
+        ${justificationsBox}
       </div>
       <div class="task-side">${adminSide(task)}</div>
     </article>`;
@@ -762,12 +1010,20 @@ function adminSide(task) {
   const mine = task.assignments.find((assignment) => assignment.userId === state.me.id);
   const mineStatus = mine ? assignmentStatus(task, mine) : null;
   const canCompleteMine = mine && (mineStatus === 'pending' || mineStatus === 'overdue');
+  const canJustifyMine = mine && (mineStatus === 'overdue' || mineStatus === 'late-done');
+  const mineJustification = mine ? currentJustificationFor(task, state.me.id) : null;
+  const justifyDate = currentJustifyDate(task);
 
   return `
     <div class="people">${task.assignments.map((assignment) => personChip(task, assignment)).join('')}</div>
     ${
       canCompleteMine
         ? `<button class="btn btn-primary btn-sm" type="button" data-action="complete" data-task="${task.id}" data-user="${state.me.id}">${icons.check} Concluir minha parte</button>`
+        : ''
+    }
+    ${
+      canJustifyMine && justifyDate
+        ? `<button class="justify-trigger" type="button" data-action="open-justify" data-task="${task.id}" data-date="${justifyDate}">${mineJustification ? 'Editar justificativa' : 'Justificar atraso'}</button>`
         : ''
     }
     <div class="task-actions">
@@ -789,7 +1045,8 @@ function emptyState() {
   const messages = {
     todas: ['Nenhuma tarefa por aqui', 'Crie a primeira tarefa da casa, defina o horário limite e distribua entre as pessoas.'],
     pendentes: ['Nenhuma pendência', 'Não há tarefas em aberto neste filtro.'],
-    atrasadas: ['Nada atrasado', 'Nenhuma tarefa passou do prazo. Bom trabalho.'],
+    atrasadas: ['Nada atrasado', 'As tarefas atrasadas já justificadas ficam no filtro Justificadas.'],
+    justificadas: ['Nada justificado', 'Quando alguém justificar uma tarefa atrasada, ela aparece aqui.'],
     concluidas: ['Ainda nada concluído', 'Quando uma tarefa for marcada como concluída, ela aparece aqui.'],
   };
   const [title, description] = messages[state.filter] || messages.todas;
@@ -1090,6 +1347,117 @@ function memberModal() {
     </div>`;
 }
 
+/* ── Justificativas ──────────────────────────────────────── */
+function openJustify(taskId, date) {
+  const task = state.tasks.find((item) => item.id === taskId);
+  if (!task || !date) return;
+  const existing = justificationFor(task, date, state.me.id);
+  const currentDate = currentJustifyDate(task);
+  const isMissed = task.recurrence && date !== currentDate;
+  const status = isMissed ? 'missed' : assignmentStatus(task, task.assignments.find((a) => a.userId === state.me.id));
+  let title = 'Justificar atraso';
+  let context = '';
+
+  if (isMissed) {
+    const entry = (task.missedOccurrences || []).find((item) => item.date === date);
+    title = 'Justificar tarefa não concluída';
+    context = `Ocorrência de ${formatDateKey(date)}${entry ? ` · prazo era ${timeFormatter.format(new Date(entry.deadline))}` : ''}`;
+  } else if (status === 'late-done') {
+    context = `Concluída com atraso · prazo era ${formatDeadline(task.deadline)}`;
+  } else {
+    context = `Tarefa atrasada · prazo era ${formatDeadline(task.deadline)}`;
+  }
+
+  state.justify = {
+    taskId,
+    date,
+    title,
+    context,
+    taskTitle: task.title,
+    reason: existing ? existing.reason : '',
+  };
+  renderJustifyModal(true);
+}
+
+function renderJustifyModal(focus = false) {
+  const root = $('#justify-root');
+  if (!root) return;
+
+  if (root.firstElementChild && state.justify) {
+    const field = root.querySelector('#justify-reason');
+    if (field) state.justify.reason = field.value;
+  }
+
+  if (!state.justify) {
+    root.innerHTML = '';
+    document.body.classList.remove('justify-open');
+    return;
+  }
+
+  const { title, context, taskTitle, reason } = state.justify;
+  root.innerHTML = `
+    <div class="justify-modal-backdrop">
+      <div class="justify-modal" role="dialog" aria-modal="true" aria-labelledby="justify-title">
+        <div class="justify-modal-head">
+          <div>
+            <span class="eyebrow">Justificativa</span>
+            <h2 id="justify-title">${esc(title)}</h2>
+          </div>
+          <button class="justify-close" type="button" data-action="close-justify" aria-label="Fechar">${icons.x}</button>
+        </div>
+        <form class="justify-form" data-form="justify">
+          <p class="justify-context"><strong>${esc(taskTitle)}</strong>${esc(context)}</p>
+          <label class="justify-field">
+            <span>Por que não foi possível concluir no prazo?</span>
+            <textarea id="justify-reason" name="reason" rows="4" maxlength="500" minlength="3" required placeholder="Conte brevemente o que aconteceu...">${esc(reason)}</textarea>
+          </label>
+          <p class="justify-hint">Os administradores poderão ler esta justificativa. Você pode editá-la depois.</p>
+          <div class="justify-modal-foot">
+            <button class="justify-cancel" type="button" data-action="close-justify">Cancelar</button>
+            <button class="justify-save" type="submit">Salvar justificativa</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  document.body.classList.add('justify-open');
+
+  if (focus) {
+    requestAnimationFrame(() => {
+      const field = $('#justify-reason');
+      if (field) {
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+      }
+    });
+  }
+}
+
+async function submitJustify(form) {
+  if (!state.justify) return;
+  const data = new FormData(form);
+  const reason = String(data.get('reason') || '').trim();
+  if (reason.length < 3) throw new Error('Escreva uma justificativa com pelo menos 3 caracteres.');
+  if (reason.length > 500) throw new Error('A justificativa pode ter no máximo 500 caracteres.');
+
+  const button = form.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+
+  try {
+    await api('/api/justifications', {
+      method: 'POST',
+      body: { taskId: state.justify.taskId, date: state.justify.date, reason },
+    });
+  } catch (error) {
+    if (button) button.disabled = false;
+    throw error;
+  }
+
+  state.justify = null;
+  renderJustifyModal();
+  await refresh();
+  toast('Justificativa salva.');
+}
+
 /* ── Toast e erros ───────────────────────────────────────── */
 function toast(message, kind = 'ok') {
   const node = $('#toast');
@@ -1226,7 +1594,10 @@ async function handleAction(trigger) {
   switch (action) {
     case 'view': {
       const view = trigger.dataset.view;
-      state.view = view === 'equipe' || view === 'nao-concluidas' ? view : 'tarefas';
+      state.view =
+        view === 'equipe' || view === 'nao-concluidas' || view === 'justificativas'
+          ? view
+          : 'tarefas';
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       break;
@@ -1312,6 +1683,15 @@ async function handleAction(trigger) {
     }
     case 'reopen': {
       await reopenAssignment(trigger);
+      break;
+    }
+    case 'open-justify': {
+      openJustify(trigger.dataset.task, trigger.dataset.date);
+      break;
+    }
+    case 'close-justify': {
+      state.justify = null;
+      renderJustifyModal();
       break;
     }
     case 'delete-task': {
@@ -1417,6 +1797,12 @@ document.addEventListener('click', (event) => {
   if (event.target.classList && event.target.classList.contains('modal-backdrop')) {
     state.modal = null;
     render();
+    return;
+  }
+
+  if (event.target.classList && event.target.classList.contains('justify-modal-backdrop')) {
+    state.justify = null;
+    renderJustifyModal();
   }
 });
 
@@ -1432,6 +1818,7 @@ document.addEventListener('submit', async (event) => {
   try {
     if (kind === 'task') await submitTask(form);
     else if (kind === 'member') await submitMember(form);
+    else if (kind === 'justify') await submitJustify(form);
   } catch (error) {
     handleError(error);
   } finally {
@@ -1466,6 +1853,11 @@ document.addEventListener('change', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.justify) {
+    state.justify = null;
+    renderJustifyModal();
+    return;
+  }
   if (event.key === 'Escape' && state.modal) {
     state.modal = null;
     render();

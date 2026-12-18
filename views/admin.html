@@ -15,6 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="Casa em Dia">
   <link rel="stylesheet" href="/push.css">
   <link rel="stylesheet" href="/admin/admin.css">
+  <link rel="stylesheet" href="/justify.css">
 </head>
 <body>
   <div class="admin-shell">
@@ -40,6 +41,11 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="m9 9 6 6"/><path d="m15 9-6 6"/></svg>
           <span class="nav-label">Não concluídas</span>
           <span class="nav-count" data-count-missed>0</span>
+        </button>
+        <button class="nav-link" type="button" data-action="view" data-view="justificativas" aria-label="Justificativas">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6.3 4.7h9.2l3.2 3.2v11.4H6.3V4.7Z"/><path d="M15.2 4.7v3.5h3.5"/><path d="M9 11.4h6M9 15h4.4"/></svg>
+          <span class="nav-label">Justificativas</span>
+          <span class="nav-count" data-count-justified>0</span>
         </button>
         <button class="nav-link" type="button" data-action="view" data-view="equipe" aria-label="Equipe">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.4" r="3.2"/><path d="M3.6 19.3c.5-3 2.7-4.9 5.4-4.9s4.9 1.9 5.4 4.9"/><path d="M15.6 6.1a3 3 0 0 1 0 5.9"/><path d="M16.9 14.6c2 .5 3.4 2.2 3.8 4.6"/></svg>
@@ -93,6 +99,7 @@
   </div>
 
   <div id="modal-root"></div>
+  <div id="justify-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/push.js" defer></script>

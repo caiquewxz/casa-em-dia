@@ -353,6 +353,113 @@ async function main() {
   const lateAssignment = completeLate.data.task.assignments.find((item) => item.userId === brunoId);
   check('conclusão depois do prazo é registrada', Date.parse(lateAssignment.completedAt) > Date.parse(pastDeadline));
 
+  const justifyLate = await request('/api/justifications', {
+    method: 'POST',
+    client: bruno,
+    body: {
+      taskId: lateTask.data.task.id,
+      date: 'once',
+      reason: 'O caminhão de lixo passou mais cedo.',
+    },
+  });
+  expectStatus('justifica tarefa concluída com atraso', justifyLate, 200);
+  check('justificativa de atraso fica vinculada à pessoa', justifyLate.data.justification.userId === brunoId);
+
+  const justifyTask = await request('/api/tasks', {
+    method: 'POST',
+    client: admin,
+    body: {
+      title: 'Justificar tarefa atrasada',
+      deadline: hoursFromNow(1),
+      assigneeIds: [brunoId],
+    },
+  });
+  expectStatus('admin cria tarefa para justificar', justifyTask, 201);
+  await request(`/api/tasks/${justifyTask.data.task.id}`, {
+    method: 'PATCH',
+    client: admin,
+    body: { deadline: pastDeadline },
+  });
+
+  const justifyBefore = await request('/api/justifications', {
+    method: 'POST',
+    client: bruno,
+    body: { taskId: taskOne.data.task.id, date: 'once', reason: 'Ainda no prazo.' },
+  });
+  expectStatus('não justifica tarefa dentro do prazo', justifyBefore, 409);
+
+  const justifyWrongUser = await request('/api/justifications', {
+    method: 'POST',
+    client: admin,
+    body: { taskId: justifyTask.data.task.id, date: 'once', reason: 'Não é minha.' },
+  });
+  expectStatus('não justifica tarefa de outra pessoa', justifyWrongUser, 403);
+
+  const justifyEmpty = await request('/api/justifications', {
+    method: 'POST',
+    client: bruno,
+    body: { taskId: justifyTask.data.task.id, date: 'once', reason: '   ' },
+  });
+  expectStatus('justificativa vazia é recusada', justifyEmpty, 400);
+
+  const justify = await request('/api/justifications', {
+    method: 'POST',
+    client: bruno,
+    body: {
+      taskId: justifyTask.data.task.id,
+      date: 'once',
+      reason: 'Precisei sair mais cedo por causa do trabalho.',
+    },
+  });
+  expectStatus('Bruno justifica tarefa atrasada', justify, 200);
+  check(
+    'justificativa aparece na tarefa',
+    justify.data.task.justifications.some(
+      (item) => item.userId === brunoId && item.reason === 'Precisei sair mais cedo por causa do trabalho.',
+    ),
+  );
+  const justifyId = justify.data.justification.id;
+
+  const justifyUpdate = await request('/api/justifications', {
+    method: 'POST',
+    client: bruno,
+    body: {
+      taskId: justifyTask.data.task.id,
+      date: 'once',
+      reason: 'Atualizei: precisei sair mais cedo por causa do trabalho.',
+    },
+  });
+  expectStatus('Bruno edita a justificativa', justifyUpdate, 200);
+  check(
+    'editar mantém uma única justificativa',
+    justifyUpdate.data.justification.id === justifyId &&
+      justifyUpdate.data.task.justifications.length === 1,
+  );
+
+  const adminJustifyState = await request('/api/state', { client: admin });
+  const adminJustifyTask = adminJustifyState.data.tasks.find(
+    (item) => item.id === justifyTask.data.task.id,
+  );
+  check(
+    'admin vê quem justificou',
+    adminJustifyTask.justifications.some(
+      (item) => item.userId === brunoId && item.userName === 'Bruno',
+    ),
+  );
+
+  const brunoJustifyState = await request('/api/state', { client: bruno });
+  const brunoJustifyTask = brunoJustifyState.data.tasks.find(
+    (item) => item.id === justifyTask.data.task.id,
+  );
+  check(
+    'Bruno vê a própria justificativa',
+    brunoJustifyTask.justifications.length === 1,
+  );
+  check(
+    'notificações e justificativas não vazam para outro usuário',
+    !(brunoJustifyTask.justifications || []).some((item) => item.userId !== brunoId),
+  );
+
   const pastCreate = await request('/api/tasks', {
     method: 'POST',
     client: admin,
